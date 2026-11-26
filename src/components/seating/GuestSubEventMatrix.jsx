@@ -121,7 +121,7 @@ export default function GuestSubEventMatrix({ eventId, guests }) {
                               type="number"
                               min={1}
                               step={1}
-                              className="w-12 rounded border border-border bg-background px-1 py-0.5 text-center text-xs text-primary"
+                              className="w-16 min-w-[4rem] rounded border border-border bg-background px-1.5 py-0.5 text-center text-xs text-primary tabular-nums"
                               value={attendeeCount}
                               onChange={(e) => handleAttendeeCountChange(guest.id, sub.id, e.target.value)}
                               aria-label={`${guest.name} 在 ${sub.name || '子活動'} 的出席人數`}

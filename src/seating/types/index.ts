@@ -6,10 +6,14 @@ export interface StageSettings {
   hasStage: boolean;
   stageRowCount: number;
   stageSeatsPerRow: number;
-  /** 走道寬度預設（台上各排；匯出空格欄 / 平面圖間距） */
+  /** 台下／觀眾席走道寬度預設 */
   rowAisleGap?: number;
-  /** 每段座位數（走道間斷；0 = 不分段） */
+  /** 台上走道寬度預設（與台下分開） */
+  stageRowAisleGap?: number;
+  /** 台下每段座位數（走道間斷；0 = 不分段） */
   rowSeatsPerSegment?: number;
+  /** 台上每段座位數（與台下分開；0 = 不分段） */
+  stageRowSeatsPerSegment?: number;
   /** @deprecated 請用 rowSeatsPerSegment */
   rowSegmentCount?: number;
   stageRowOverrides?: Record<
@@ -109,8 +113,11 @@ export interface StageVenueConfig {
   type: 'stage';
   stageRowCount: number;
   stageSeatsPerRow: number;
+  /** 舞台場型僅台上；沿用 rowAisleGap，亦可寫 stageRowAisleGap */
   rowAisleGap?: number;
+  stageRowAisleGap?: number;
   rowSeatsPerSegment?: number;
+  stageRowSeatsPerSegment?: number;
   /** @deprecated 請用 rowSeatsPerSegment */
   rowSegmentCount?: number;
   rowAisleBreakAfterIndex?: number[];
@@ -135,8 +142,12 @@ export interface SigningVenueConfig {
   witnessCount: number;
   /** 見證排數 */
   witnessRowCount: number;
+  /** 見證席走道預設 */
   rowAisleGap?: number;
+  /** 簽約席走道預設 */
+  stageRowAisleGap?: number;
   rowSeatsPerSegment?: number;
+  stageRowSeatsPerSegment?: number;
   /** @deprecated */
   rowSegmentCount?: number;
   rowOverrides?: Record<
@@ -453,6 +464,8 @@ export function defaultVenueConfig(type: VenueType): VenueConfig {
         hasStage: false,
         stageRowCount: 1,
         stageSeatsPerRow: 8,
+        stageRowAisleGap: 1,
+        stageRowSeatsPerSegment: 0,
       });
     case 'theater':
       return {
@@ -464,6 +477,8 @@ export function defaultVenueConfig(type: VenueType): VenueConfig {
         hasStage: false,
         stageRowCount: 1,
         stageSeatsPerRow: 8,
+        stageRowAisleGap: 1,
+        stageRowSeatsPerSegment: 0,
       };
     case 'stage':
       return {
@@ -480,7 +495,9 @@ export function defaultVenueConfig(type: VenueType): VenueConfig {
         witnessCount: 20,
         witnessRowCount: 2,
         rowAisleGap: 1,
+        stageRowAisleGap: 1,
         rowSeatsPerSegment: 0,
+        stageRowSeatsPerSegment: 0,
       });
   }
 }
@@ -556,7 +573,9 @@ export function migrateVenueConfig(config: unknown, venueType?: string): VenueCo
       witnessCount: Number(c.witnessCount ?? 20),
       witnessRowCount: Number(c.witnessRowCount ?? 2),
       rowAisleGap: Number(c.rowAisleGap ?? 1),
+      stageRowAisleGap: Number(c.stageRowAisleGap ?? 1),
       rowSeatsPerSegment: Number(c.rowSeatsPerSegment ?? 0),
+      stageRowSeatsPerSegment: Number(c.stageRowSeatsPerSegment ?? 0),
       rowOverrides: c.rowOverrides as SigningVenueConfig['rowOverrides'],
       stageRowOverrides: c.stageRowOverrides as SigningVenueConfig['stageRowOverrides'],
     });
@@ -612,6 +631,8 @@ export function normalizeSigningConfig(config: SigningVenueConfig): SigningVenue
     witnessCount,
     witnessRowCount,
     rowAisleGap: Math.max(0, Math.min(5, Math.floor(Number(config.rowAisleGap ?? 1)) || 0)),
+    stageRowAisleGap: Math.max(0, Math.min(5, Math.floor(Number(config.stageRowAisleGap ?? 1)) || 0)),
     rowSeatsPerSegment: Math.max(0, Math.floor(Number(config.rowSeatsPerSegment ?? 0)) || 0),
+    stageRowSeatsPerSegment: Math.max(0, Math.floor(Number(config.stageRowSeatsPerSegment ?? 0)) || 0),
   };
 }

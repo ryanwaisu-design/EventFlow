@@ -52,6 +52,7 @@ export function formatAffiliationLabel(aff) {
 /**
  * 本活動顯示用單位／職銜
  * 優先：出席記錄快照 → affiliationId → 主要身分
+ *（邀請／簽到／名牌等沿用邀請時快照）
  */
 export function getEventAffiliation(guest, attendance) {
   const inviteOrg = (attendance?.inviteOrganization ?? '').trim();
@@ -82,6 +83,27 @@ export function getEventAffiliation(guest, attendance) {
     }
   }
 
+  return { ...getPrimaryAffiliation(normalized), fromEvent: false };
+}
+
+/**
+ * 排位／排位匯出用：跟嘉賓庫最新職銜／單位
+ * 優先 affiliationId 對應的現況 → 主要身分（不使用邀請快照）
+ */
+export function getSeatingAffiliation(guest, attendance) {
+  const normalized = ensureGuestAffiliations(guest);
+  if (attendance?.affiliationId) {
+    const matched = normalized.affiliations.find((a) => a.id === attendance.affiliationId);
+    if (matched) {
+      return {
+        id: matched.id,
+        organization: matched.organization || '',
+        title: matched.title || '',
+        isPrimary: Boolean(matched.isPrimary),
+        fromEvent: true,
+      };
+    }
+  }
   return { ...getPrimaryAffiliation(normalized), fromEvent: false };
 }
 

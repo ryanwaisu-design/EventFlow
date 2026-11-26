@@ -29,13 +29,19 @@ export function getBanquetFloorAisleGap(config: BanquetVenueConfig, row: number)
 
 export function getStageRowAisleGap(
   config: {
+    type?: string;
     rowAisleGap?: number;
+    stageRowAisleGap?: number;
     stageRowOverrides?: StageSettings['stageRowOverrides'];
   },
   row: number,
 ): number {
-  const raw = config.stageRowOverrides?.[row]?.rowAisleGap ?? config.rowAisleGap ?? 1;
-  return clampGap(raw);
+  const override = config.stageRowOverrides?.[row]?.rowAisleGap;
+  if (override !== undefined) return clampGap(override);
+  if (config.stageRowAisleGap !== undefined) return clampGap(config.stageRowAisleGap);
+  // 純舞台場型沿用 rowAisleGap；其他場型台上預設與台下分開（預設 1）
+  if (config.type === 'stage') return clampGap(config.rowAisleGap ?? 1);
+  return 1;
 }
 
 /** 走道寬度（0 = 無走道） */
@@ -67,14 +73,22 @@ export function getRowSeatsPerSegment(
   zone: 'floor' | 'stage',
 ): number {
   if (zone === 'stage') {
-    if (config.type === 'stage' || config.type === 'signing') {
+    if (config.type === 'stage') {
       return clampSeatsPerSegment(
-        config.stageRowOverrides?.[row]?.rowSeatsPerSegment ?? config.rowSeatsPerSegment ?? 0,
+        config.stageRowOverrides?.[row]?.rowSeatsPerSegment
+          ?? config.stageRowSeatsPerSegment
+          ?? config.rowSeatsPerSegment
+          ?? 0,
       );
     }
-    if ((config.type === 'banquet' || config.type === 'theater') && config.hasStage) {
+    if (
+      config.type === 'signing'
+      || ((config.type === 'banquet' || config.type === 'theater') && config.hasStage)
+    ) {
       return clampSeatsPerSegment(
-        config.stageRowOverrides?.[row]?.rowSeatsPerSegment ?? config.rowSeatsPerSegment ?? 0,
+        config.stageRowOverrides?.[row]?.rowSeatsPerSegment
+          ?? config.stageRowSeatsPerSegment
+          ?? 0,
       );
     }
     return 0;

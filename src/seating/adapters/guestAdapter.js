@@ -1,8 +1,8 @@
-import { getPrimaryAffiliation, getEventAffiliation } from '../../utils/helpers';
+import { getPrimaryAffiliation, getSeatingAffiliation } from '../../utils/helpers';
 
-/** EventFlow guest → seat-planner Guest（共用 id） */
+/** EventFlow guest → seat-planner Guest（共用 id；職銜跟嘉賓庫最新） */
 export function toSeatingGuest(guest, rank = 0, attendance) {
-  const aff = attendance ? getEventAffiliation(guest, attendance) : getPrimaryAffiliation(guest);
+  const aff = attendance ? getSeatingAffiliation(guest, attendance) : getPrimaryAffiliation(guest);
   return {
     id: guest.id,
     name: guest.name || '',

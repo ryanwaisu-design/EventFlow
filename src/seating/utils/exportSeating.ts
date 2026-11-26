@@ -210,15 +210,20 @@ export function exportSeatingLayoutExcel(
   XLSX.writeFile(wb, `${event.name}_排位圖.xlsx`);
 }
 
-/**
- * PDF：截取畫面上的排位圖（與目前顯示一致）
- */
-export async function exportSeatingPdf(
+export type SeatingChartExportFormat = 'pdf-image' | 'pdf-text' | 'jpeg';
+export type SeatingChartPageSize = 'a3' | 'a4';
+export type SeatingChartOrientation = 'landscape' | 'portrait';
+
+export interface SeatingChartExportOptions {
+  format?: SeatingChartExportFormat;
+  pageSize?: SeatingChartPageSize;
+  orientation?: SeatingChartOrientation;
+}
+
+async function captureSeatingChartCanvas(
   elementId: string,
   event: EventFlowEventMeta,
-  _plan: SeatingPlan,
-  _guests: Guest[],
-): Promise<void> {
+): Promise<{ canvas: HTMLCanvasElement; scale: number }> {
   const source = document.getElementById(elementId);
   if (!source) {
     throw new Error('找不到排位圖元素');
@@ -286,32 +291,138 @@ export async function exportSeatingPdf(
         );
       },
     });
-
-    const imgData = canvas.toDataURL('image/png');
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
-    const margin = 10;
-    const pageW = pdf.internal.pageSize.getWidth();
-    const pageH = pdf.internal.pageSize.getHeight();
-    const maxW = pageW - margin * 2;
-    const maxH = pageH - margin * 2;
-
-    const pxToMm = 0.264583;
-    const imgWmm = (canvas.width / scale) * pxToMm;
-    const imgHmm = (canvas.height / scale) * pxToMm;
-    const fitScale = Math.min(maxW / imgWmm, maxH / imgHmm, 1);
-    const drawW = imgWmm * fitScale;
-    const drawH = imgHmm * fitScale;
-    const x = margin + (maxW - drawW) / 2;
-    const y = margin + (maxH - drawH) / 2;
-
-    pdf.addImage(imgData, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
-    pdf.save(`${event.name}_排位圖.pdf`);
+    return { canvas, scale };
   } finally {
     stage.remove();
     if (panContent) {
       panContent.style.transform = prevTransform;
     }
   }
+}
+
+function downloadDataUrl(dataUrl: string, filename: string): void {
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = filename;
+  a.click();
+}
+
+function placeImageOnPdf(
+  canvas: HTMLCanvasElement,
+  scale: number,
+  options: { pageSize: SeatingChartPageSize; orientation: SeatingChartOrientation },
+): jsPDF {
+  const pdf = new jsPDF({
+    orientation: options.orientation,
+    unit: 'mm',
+    format: options.pageSize,
+  });
+  const margin = 10;
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const maxW = pageW - margin * 2;
+  const maxH = pageH - margin * 2;
+  const pxToMm = 0.264583;
+  const imgWmm = (canvas.width / scale) * pxToMm;
+  const imgHmm = (canvas.height / scale) * pxToMm;
+  const fitScale = Math.min(maxW / imgWmm, maxH / imgHmm, 1);
+  const drawW = imgWmm * fitScale;
+  const drawH = imgHmm * fitScale;
+  const x = margin + (maxW - drawW) / 2;
+  const y = margin + (maxH - drawH) / 2;
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
+  return pdf;
+}
+
+/** 可搜尋文字版：開新視窗列印／另存 PDF（中文可搜尋複製） */
+export function exportSeatingSearchablePdf(
+  event: EventFlowEventMeta,
+  plan: SeatingPlan,
+  guests: Guest[],
+  options: Pick<SeatingChartExportOptions, 'pageSize' | 'orientation'> = {},
+): void {
+  const pageSize = options.pageSize ?? 'a3';
+  const orientation = options.orientation ?? 'landscape';
+  const view = buildSeatingView(event, plan, guests);
+  const layout = buildVisualLayout(view, plan, event);
+  const rowsHtml = layout.aoa
+    .map((row) => {
+      const cells = row.map((cell) => `<td>${escapeHtml(cell).replace(/\n/g, '<br/>')}</td>`).join('');
+      return `<tr>${cells}</tr>`;
+    })
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(event.name)}_排位圖（可搜尋）</title>
+  <style>
+    @page { size: ${pageSize} ${orientation}; margin: 12mm; }
+    body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #111; margin: 16px; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .meta { color: #475569; font-size: 12px; margin-bottom: 12px; }
+    .hint { color: #64748b; font-size: 11px; margin-bottom: 16px; }
+    table { border-collapse: collapse; width: 100%; font-size: 10px; }
+    td { border: 1px solid #cbd5e1; padding: 4px 6px; vertical-align: top; text-align: center; white-space: pre-wrap; }
+    tr:nth-child(-n+5) td { border: none; text-align: left; }
+    tr:first-child td { font-size: 16px; font-weight: 700; }
+    @media print { .hint, .actions { display: none !important; } }
+    .actions { margin-bottom: 12px; }
+    .actions button { margin-right: 8px; padding: 6px 12px; }
+  </style>
+</head>
+<body>
+  <div class="actions">
+    <button type="button" onclick="window.print()">列印／另存 PDF</button>
+    <button type="button" onclick="window.close()">關閉</button>
+  </div>
+  <p class="hint">請在列印對話框選擇「儲存為 PDF」。此為文字版，可搜尋／複製中文內容。</p>
+  <h1>${escapeHtml(event.name)}</h1>
+  <p class="meta">嘉賓座位圖（可搜尋文字版）${event.date ? ` · ${escapeHtml(event.date)}` : ''}${
+    event.venue ? ` · ${escapeHtml(event.venue)}` : ''
+  }</p>
+  <table>${rowsHtml}</table>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank');
+  if (!win) {
+    throw new Error('無法開啟預覽視窗，請允許彈出式視窗後重試');
+  }
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+}
+
+/**
+ * 排位圖匯出：圖像 PDF / 可搜尋文字 PDF / JPEG
+ */
+export async function exportSeatingPdf(
+  elementId: string,
+  event: EventFlowEventMeta,
+  plan: SeatingPlan,
+  guests: Guest[],
+  options: SeatingChartExportOptions = {},
+): Promise<void> {
+  const format = options.format ?? 'pdf-image';
+  const pageSize = options.pageSize ?? 'a3';
+  const orientation = options.orientation ?? 'landscape';
+
+  if (format === 'pdf-text') {
+    exportSeatingSearchablePdf(event, plan, guests, { pageSize, orientation });
+    return;
+  }
+
+  const { canvas, scale } = await captureSeatingChartCanvas(elementId, event);
+
+  if (format === 'jpeg') {
+    downloadDataUrl(canvas.toDataURL('image/jpeg', 0.92), `${event.name}_排位圖.jpg`);
+    return;
+  }
+
+  const pdf = placeImageOnPdf(canvas, scale, { pageSize, orientation });
+  pdf.save(`${event.name}_排位圖.pdf`);
 }
 
 function escapeHtml(text: string): string {

@@ -56,6 +56,7 @@ export function nowISO() {
 export {
   getPrimaryAffiliation,
   getEventAffiliation,
+  getSeatingAffiliation,
   formatAffiliationLabel,
   ensureGuestAffiliations,
   ensureGuestsAffiliations,

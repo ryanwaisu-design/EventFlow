@@ -125,10 +125,12 @@ export function groupSeats(seats: Seat[]): SeatGroup {
     floorByRow[Number(k)] = sortSeatsPhysical(floorByRow[Number(k)]);
   });
 
+  /** 僅有明確桌號的座位才進桌矩陣（宴會）；劇院／簽約無 table，避免誤判 */
   const floorByRowTable: Record<number, Record<number, Seat[]>> = {};
   floor.forEach((s) => {
+    if (s.table === undefined) return;
     const row = s.row ?? 0;
-    const table = s.table ?? 0;
+    const table = s.table;
     if (!floorByRowTable[row]) floorByRowTable[row] = {};
     if (!floorByRowTable[row][table]) floorByRowTable[row][table] = [];
     floorByRowTable[row][table].push(s);
@@ -245,7 +247,8 @@ function computeExportAnchorColumn(
   });
   considerFlat(grouped.main);
 
-  if (Object.keys(grouped.floorByRowTable).length > 0) {
+  const useTableFloor = config.type === 'banquet' && Object.keys(grouped.floorByRowTable).length > 0;
+  if (useTableFloor) {
     Object.entries(grouped.floorByRowTable).forEach(([rowKey, tables]) => {
       const row = Number(rowKey);
       const segments = buildFloorRowSegments(config, row, [], tables);
@@ -561,10 +564,9 @@ export function buildVisualLayout(
     }
   }
 
-  if (Object.keys(grouped.floorByRowTable).length > 0) {
+  if (isBanquetLayout(view) && Object.keys(grouped.floorByRowTable).length > 0) {
     const floorRowCount = Object.keys(grouped.floorByRowTable).length;
     const useRoundTableExport =
-      isBanquetLayout(view) &&
       view.venueConfig.type === 'banquet' &&
       view.venueConfig.guestTableShape === 'round';
     Object.entries(grouped.floorByRowTable)

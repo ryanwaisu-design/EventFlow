@@ -57,6 +57,7 @@ import {
 } from '../seating/utils/guestSeats';
 import { buildSeatingView } from '../seating/utils/seatingView';
 import { exportSeatingLayoutExcel, exportSeatingListExcel, exportSeatingPdf } from '../seating/utils/exportSeating';
+import { FormField, Select } from '../components/ui/FormFields';
 import { canPlaceRowAisleBreaks, isSeatEligibleForAisleBreak } from '../seating/utils/rowAisle';
 import { longTableSeatLabel } from '../seating/utils/rankOrder';
 import { validateRenumber, validateRenumberSwap } from '../seating/utils/seatRenumber';
@@ -125,6 +126,11 @@ export default function SeatingDashboard({ event, onBackToSetup }) {
   const [lockedCount, setLockedCount] = useState(0);
   const [chartReady, setChartReady] = useState(false);
   const [dndReady, setDndReady] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState('pdf-image');
+  const [exportPageSize, setExportPageSize] = useState('a3');
+  const [exportOrientation, setExportOrientation] = useState('landscape');
+  const [exportingChart, setExportingChart] = useState(false);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -712,19 +718,11 @@ export default function SeatingDashboard({ event, onBackToSetup }) {
           <button
             type="button"
             className="btn btn-print btn-sm"
-            title="截取目前畫面上的排位圖"
-            onClick={async () => {
-              setToast('正在匯出 PDF…');
-              try {
-                await exportSeatingPdf('seating-chart-export', subEventMeta, plan, guests);
-                setToast('排位圖 PDF 已匯出');
-              } catch {
-                showToast('PDF 匯出失敗', 'error');
-              }
-            }}
+            title="匯出排位圖（PDF／JPEG／可搜尋文字）"
+            onClick={() => setShowExportModal(true)}
           >
             <Printer size={16} />
-            <span>排位圖 PDF</span>
+            <span>匯出排位圖</span>
           </button>
         </div>
       </div>
@@ -1044,6 +1042,87 @@ export default function SeatingDashboard({ event, onBackToSetup }) {
           )}
         </div>
       </div>
+
+      {showExportModal && (
+        <Modal open onClose={() => !exportingChart && setShowExportModal(false)} title="匯出排位圖">
+          <div className="space-y-4 mb-6">
+            <FormField label="輸出格式">
+              <Select value={exportFormat} onChange={(e) => setExportFormat(e.target.value)}>
+                <option value="pdf-image">圖像 PDF（與畫面一致）</option>
+                <option value="pdf-text">可搜尋文字 PDF（列印另存）</option>
+                <option value="jpeg">JPEG 圖片</option>
+              </Select>
+            </FormField>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <FormField label="紙張">
+                <Select
+                  value={exportPageSize}
+                  onChange={(e) => setExportPageSize(e.target.value)}
+                  disabled={exportFormat === 'jpeg'}
+                >
+                  <option value="a3">A3</option>
+                  <option value="a4">A4</option>
+                </Select>
+              </FormField>
+              <FormField label="方向">
+                <Select
+                  value={exportOrientation}
+                  onChange={(e) => setExportOrientation(e.target.value)}
+                  disabled={exportFormat === 'jpeg'}
+                >
+                  <option value="landscape">橫向</option>
+                  <option value="portrait">直向</option>
+                </Select>
+              </FormField>
+            </div>
+            {exportFormat === 'pdf-text' && (
+              <p className="text-xs text-muted">
+                可搜尋文字版會開啟預覽視窗，請用瀏覽器「列印 → 儲存為 PDF」，中文可搜尋／複製。版面為表格參考圖，非螢幕截圖。
+              </p>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={exportingChart}
+              onClick={() => setShowExportModal(false)}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={exportingChart}
+              onClick={async () => {
+                setExportingChart(true);
+                setToast(exportFormat === 'jpeg' ? '正在匯出 JPEG…' : '正在匯出 PDF…');
+                try {
+                  await exportSeatingPdf('seating-chart-export', subEventMeta, plan, guests, {
+                    format: exportFormat,
+                    pageSize: exportPageSize,
+                    orientation: exportOrientation,
+                  });
+                  setShowExportModal(false);
+                  setToast(
+                    exportFormat === 'jpeg'
+                      ? '排位圖 JPEG 已匯出'
+                      : exportFormat === 'pdf-text'
+                        ? '已開啟可搜尋文字版，請列印另存 PDF'
+                        : '排位圖 PDF 已匯出',
+                  );
+                } catch (e) {
+                  showToast(e?.message || '匯出失敗', 'error');
+                } finally {
+                  setExportingChart(false);
+                }
+              }}
+            >
+              {exportingChart ? '處理中…' : '匯出'}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {showRenumberGuide && (
         <Modal

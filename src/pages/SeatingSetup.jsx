@@ -134,8 +134,17 @@ function LongTableSideFields({
 function RowAisleConfigFields({ config, onChange, rowCount = 0, zone = 'floor', showSegments = true }) {
   const overrideKey = zone === 'stage' ? 'stageRowOverrides' : 'rowOverrides';
   const overrides = config[overrideKey] ?? {};
-  const gapField = zone === 'floor' && config.type === 'banquet' ? 'tableAisleGap' : 'rowAisleGap';
-  const defaultGap = config[gapField] ?? config.rowAisleGap ?? 1;
+  const isStageZone = zone === 'stage';
+  const gapField =
+    isStageZone
+      ? (config.type === 'stage' ? 'rowAisleGap' : 'stageRowAisleGap')
+      : (config.type === 'banquet' ? 'tableAisleGap' : 'rowAisleGap');
+  const defaultGap = isStageZone
+    ? (config.stageRowAisleGap ?? (config.type === 'stage' ? config.rowAisleGap : undefined) ?? 1)
+    : (config[gapField] ?? config.rowAisleGap ?? 1);
+  const defaultSegment = isStageZone
+    ? (config.stageRowSeatsPerSegment ?? (config.type === 'stage' ? config.rowSeatsPerSegment : undefined) ?? 0)
+    : (config.rowSeatsPerSegment ?? 0);
 
   const patchRowOverride = (row, patch) => {
     onChange({
@@ -149,11 +158,19 @@ function RowAisleConfigFields({ config, onChange, rowCount = 0, zone = 'floor', 
 
   return (
     <ConfigSection
-      title={zone === 'stage' ? '台上走道與分段' : config.type === 'banquet' ? '枱間走道' : '走道與分段'}
+      title={
+        isStageZone
+          ? (config.type === 'signing' ? '簽約席走道與分段' : '台上走道與分段')
+          : config.type === 'banquet'
+            ? '枱間走道'
+            : config.type === 'signing'
+              ? '見證席走道與分段'
+              : '台下走道與分段'
+      }
       description={
         config.type === 'banquet' && zone === 'floor'
           ? '平面圖與匯出排位圖中，枱與枱之間的空格（0 = 不留走道）。分段由每排桌數決定。'
-          : '每段座位數決定走道間斷（0 = 不分段）；或在排位平面圖按「走道」後點選相鄰兩座位（例如 4 與 5）直接插入。匯出時每單位走道 = 1 欄空格。'
+          : '台上與台下走道分開設定。每段座位數決定走道間斷（0 = 不分段）；或在排位平面圖按「走道」後點選相鄰兩座位直接插入。'
       }
     >
       <div className={`grid gap-4 mb-3${showSegments ? ' sm:grid-cols-2' : ''}`}>
@@ -165,11 +182,19 @@ function RowAisleConfigFields({ config, onChange, rowCount = 0, zone = 'floor', 
             value={defaultGap}
             onChange={(e) => {
               const value = Math.max(0, Math.min(5, Number(e.target.value) || 0));
-              onChange({
-                ...config,
-                rowAisleGap: value,
-                ...(config.type === 'banquet' ? { tableAisleGap: value } : {}),
-              });
+              if (isStageZone) {
+                onChange({
+                  ...config,
+                  stageRowAisleGap: value,
+                  ...(config.type === 'stage' ? { rowAisleGap: value } : {}),
+                });
+              } else {
+                onChange({
+                  ...config,
+                  rowAisleGap: value,
+                  ...(config.type === 'banquet' ? { tableAisleGap: value } : {}),
+                });
+              }
             }}
           />
         </FormField>
@@ -179,10 +204,18 @@ function RowAisleConfigFields({ config, onChange, rowCount = 0, zone = 'floor', 
               type="number"
               min={0}
               max={99}
-              value={config.rowSeatsPerSegment ?? 0}
+              value={defaultSegment}
               onChange={(e) => {
-                const rowSeatsPerSegment = Math.max(0, Math.min(99, Number(e.target.value) || 0));
-                onChange({ ...config, rowSeatsPerSegment });
+                const value = Math.max(0, Math.min(99, Number(e.target.value) || 0));
+                if (isStageZone) {
+                  onChange({
+                    ...config,
+                    stageRowSeatsPerSegment: value,
+                    ...(config.type === 'stage' ? { rowSeatsPerSegment: value } : {}),
+                  });
+                } else {
+                  onChange({ ...config, rowSeatsPerSegment: value });
+                }
               }}
             />
           </FormField>
@@ -214,7 +247,7 @@ function RowAisleConfigFields({ config, onChange, rowCount = 0, zone = 'floor', 
                     type="number"
                     min={0}
                     max={99}
-                    value={overrides[i]?.rowSeatsPerSegment ?? config.rowSeatsPerSegment ?? 0}
+                    value={overrides[i]?.rowSeatsPerSegment ?? defaultSegment}
                     onChange={(e) => {
                       patchRowOverride(i, {
                         rowSeatsPerSegment: Math.max(0, Math.min(99, Number(e.target.value) || 0)),
@@ -615,6 +648,13 @@ export default function SeatingSetup({ event, plan, guests, onEnterDashboard }) 
               </p>
             )}
           </ConfigSection>
+          <RowAisleConfigFields
+            config={config}
+            onChange={updateVenueConfig}
+            rowCount={1}
+            zone="stage"
+            showSegments={false}
+          />
           {config.witnessRowCount > 0 && (
             <RowAisleConfigFields
               config={config}
