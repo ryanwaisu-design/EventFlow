@@ -29,6 +29,8 @@ export interface SeatingView {
   assignments: Record<string, SeatAssignment>;
   customTableNumbers?: Record<string, string | number>;
   showTooltip: boolean;
+  /** 平面圖轉 180°：舞台在最下方 */
+  chartRotated180: boolean;
   guests: Guest[];
 }
 
@@ -47,6 +49,7 @@ export function buildSeatingView(
     assignments: plan.assignments,
     customTableNumbers: plan.customTableNumbers,
     showTooltip: plan.showTooltip,
+    chartRotated180: Boolean(plan.chartRotated180),
     guests,
   };
 }

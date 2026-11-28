@@ -1935,6 +1935,17 @@
   letter-spacing: 0.1em;
 }
 
+.seating-chart--rotated-180 .stage-zone--bottom {
+  margin-bottom: 0;
+  margin-top: 1.5rem;
+  background: linear-gradient(0deg, #e8eef5 0%, #f4f7fb 100%);
+}
+
+.stage-backdrop--bottom {
+  margin-bottom: 0;
+  margin-top: 1rem;
+}
+
 .stage-zone .zone-label {
   color: var(--text);
   border-color: var(--border);

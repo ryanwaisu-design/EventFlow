@@ -165,6 +165,7 @@ function snapshotPlan(plan: SeatingPlan): string {
     participations: plan.participations,
     participantGuestIds: plan.participantGuestIds,
     showTooltip: plan.showTooltip,
+    chartRotated180: plan.chartRotated180,
     step: plan.step,
     vipLounge: plan.vipLounge,
   });
@@ -194,6 +195,7 @@ interface SeatingWorkspaceStore {
   setCustomTableNumber: (tableKey: string, value: string | undefined, swapWithKey?: string) => void;
   resetAssignments: () => void;
   setShowTooltip: (show: boolean) => void;
+  setChartRotated180: (rotated: boolean) => void;
 
   saveSnapshot: () => void;
   revertToSaved: () => void;
@@ -469,6 +471,12 @@ export const useSeatingWorkspaceStore = create<SeatingWorkspaceStore>((set, get)
     const plan = get().plan;
     if (!plan) return;
     set({ plan: touch({ ...plan, showTooltip: show }) });
+  },
+
+  setChartRotated180: (rotated) => {
+    const plan = get().plan;
+    if (!plan) return;
+    set({ plan: touch({ ...plan, chartRotated180: rotated }) });
   },
 
   saveSnapshot: () => {

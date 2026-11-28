@@ -348,8 +348,9 @@ function appendLongTableFloorRow(
   sub: SeatingPlan,
   anchorCol: number,
   gapColumns: number,
+  rotated180 = false,
 ): void {
-  const segments = getSortedTableSegments(tables);
+  const segments = maybeReverseSegments(getSortedTableSegments(tables), rotated180);
   if (segments.length === 0) return;
 
   const startRow = result.aoa.length;
@@ -438,6 +439,15 @@ function buildRoundTableGrid(
   return grid;
 }
 
+function rotateGrid180(grid: string[][]): string[][] {
+  return [...grid].reverse().map((row) => [...row].reverse());
+}
+
+function maybeReverseSegments(segments: Seat[][], rotated180: boolean): Seat[][] {
+  if (!rotated180) return segments;
+  return [...segments].reverse().map((seg) => [...seg].reverse());
+}
+
 /** 圓桌台下：每桌以方格近似環形，同排多桌橫向並排 */
 function appendRoundTableFloorRow(
   result: LayoutExcelResult,
@@ -446,17 +456,20 @@ function appendRoundTableFloorRow(
   view: SeatingView,
   sub: SeatingPlan,
   floorRowCount: number,
+  rotated180 = false,
 ): void {
-  const tableEntries = Object.entries(tables)
+  let tableEntries = Object.entries(tables)
     .map(([k, seats]) => [Number(k), seats] as const)
     .sort(([a], [b]) => a - b);
+  if (rotated180) tableEntries = [...tableEntries].reverse();
   if (tableEntries.length === 0) return;
 
   const gapCols = 1;
   const grids = tableEntries.map(([tableIdx, seats]) => {
     const tableNum = getTableDisplayNumber(sub, rowIndex, tableIdx);
     const label = `桌${tableNum}`;
-    return buildRoundTableGrid(seats, label, view, sub);
+    const grid = buildRoundTableGrid(seats, label, view, sub);
+    return rotated180 ? rotateGrid180(grid) : grid;
   });
 
   const gridH = Math.max(...grids.map((g) => g.length));
@@ -516,37 +529,47 @@ export function buildVisualLayout(
   const useLongRowExport = isLongTable(view);
   const anchorCol = computeExportAnchorColumn(grouped, sub, useLongRowExport);
   const config = sub.venueConfig;
+  const rotated180 = Boolean(sub.chartRotated180 ?? view.chartRotated180);
 
-  if (Object.keys(grouped.stageByRow).length > 0) {
-    Object.entries(grouped.stageByRow)
-      .sort(([a], [b]) => Number(a) - Number(b))
-      .forEach(([rowKey, seats]) => {
-        const row = Number(rowKey);
-        const isSigning = view.venueConfig.type === 'signing';
-        const label = isSigning
-          ? '（簽約席）'
-          : Object.keys(grouped.stageByRow).length > 1
-            ? `（台上嘉賓座位 — 第${row + 1}排）`
-            : '（台上嘉賓座位）';
-        const segments = buildStageRowSegments(config, row, seats);
-        appendGappedSeatBlock(
-          result,
-          label,
-          segments,
-          view,
-          sub,
-          anchorCol,
-          getRowAisleGap(config, row, 'stage'),
-        );
-      });
-  }
+  const appendStageBlocks = () => {
+    if (Object.keys(grouped.stageByRow).length === 0) return;
+    let stageEntries = Object.entries(grouped.stageByRow).sort(
+      ([a], [b]) => Number(a) - Number(b),
+    );
+    // 預設：近台下在上；轉 180° 後舞台在圖底，近舞台排應靠近底端
+    if (rotated180) stageEntries = [...stageEntries].reverse();
+    stageEntries.forEach(([rowKey, seats]) => {
+      const row = Number(rowKey);
+      const isSigning = view.venueConfig.type === 'signing';
+      const label = isSigning
+        ? '（簽約席）'
+        : Object.keys(grouped.stageByRow).length > 1
+          ? `（台上嘉賓座位 — 第${row + 1}排）`
+          : '（台上嘉賓座位）';
+      const segments = maybeReverseSegments(
+        buildStageRowSegments(config, row, seats),
+        rotated180,
+      );
+      appendGappedSeatBlock(
+        result,
+        label,
+        segments,
+        view,
+        sub,
+        anchorCol,
+        getRowAisleGap(config, row, 'stage'),
+      );
+    });
+  };
 
-  if (grouped.main.length > 0) {
+  const appendMainBlock = () => {
+    if (grouped.main.length === 0) return;
     const headIsRound =
       sub.venueConfig.type === 'banquet' && sub.venueConfig.headTableShape === 'round';
     if (headIsRound) {
       const label = String(sub.customTableNumbers?.[MAIN_TABLE_KEY] ?? '主桌');
-      const grid = buildRoundTableGrid(grouped.main, label, view, sub);
+      let grid = buildRoundTableGrid(grouped.main, label, view, sub);
+      if (rotated180) grid = rotateGrid180(grid);
       const titleRow = result.aoa.length;
       const cols = grid[0]?.length ?? 1;
       result.aoa.push(['（主枱嘉賓座位）', ...Array(Math.max(0, cols - 1)).fill('')]);
@@ -560,60 +583,105 @@ export function buildVisualLayout(
       });
       result.aoa.push(['']);
     } else {
-      appendSeatBlock(result, '（主枱嘉賓座位）', grouped.main, view, sub, anchorCol);
+      const seats = maybeReverseSegments(
+        [sortSeatsPhysical(grouped.main)],
+        rotated180,
+      );
+      appendGappedSeatBlock(result, '（主枱嘉賓座位）', seats, view, sub, anchorCol, 0);
     }
-  }
+  };
 
-  if (isBanquetLayout(view) && Object.keys(grouped.floorByRowTable).length > 0) {
-    const floorRowCount = Object.keys(grouped.floorByRowTable).length;
-    const useRoundTableExport =
-      view.venueConfig.type === 'banquet' &&
-      view.venueConfig.guestTableShape === 'round';
-    Object.entries(grouped.floorByRowTable)
-      .sort(([a], [b]) => Number(a) - Number(b))
-      .forEach(([rowKey, tables]) => {
+  const appendFloorBlocks = () => {
+    if (isBanquetLayout(view) && Object.keys(grouped.floorByRowTable).length > 0) {
+      const floorRowCount = Object.keys(grouped.floorByRowTable).length;
+      const useRoundTableExport =
+        view.venueConfig.type === 'banquet' &&
+        view.venueConfig.guestTableShape === 'round';
+      let floorEntries = Object.entries(grouped.floorByRowTable).sort(
+        ([a], [b]) => Number(a) - Number(b),
+      );
+      if (rotated180) floorEntries = [...floorEntries].reverse();
+      floorEntries.forEach(([rowKey, tables]) => {
         const row = Number(rowKey);
         const gapCols = getRowAisleGap(config, row, 'floor');
         if (useLongRowExport) {
-          appendLongTableFloorRow(result, row, tables, view, sub, anchorCol, gapCols);
+          appendLongTableFloorRow(
+            result,
+            row,
+            tables,
+            view,
+            sub,
+            anchorCol,
+            gapCols,
+            rotated180,
+          );
           return;
         }
         if (useRoundTableExport) {
-          appendRoundTableFloorRow(result, row, tables, view, sub, floorRowCount);
+          appendRoundTableFloorRow(
+            result,
+            row,
+            tables,
+            view,
+            sub,
+            floorRowCount,
+            rotated180,
+          );
           return;
         }
 
-        const segments = buildFloorRowSegments(config, row, [], tables);
+        const segments = maybeReverseSegments(
+          buildFloorRowSegments(config, row, [], tables),
+          rotated180,
+        );
         const label =
           floorRowCount > 1
             ? `（台下嘉賓座位 — 第${row + 1}排）`
             : '（台下嘉賓座位）';
         appendGappedSeatBlock(result, label, segments, view, sub, anchorCol, gapCols);
       });
-  } else if (Object.keys(grouped.floorByRow).length > 0) {
+      return;
+    }
+
+    if (Object.keys(grouped.floorByRow).length === 0) return;
     const isSigning = view.venueConfig.type === 'signing';
-    Object.entries(grouped.floorByRow)
-      .sort(([a], [b]) => Number(a) - Number(b))
-      .forEach(([rowKey, seats]) => {
-        const row = Number(rowKey);
-        const label = isSigning
-          ? (Object.keys(grouped.floorByRow).length > 1
-            ? `（見證席 — 第${row + 1}排）`
-            : '（見證席）')
-          : (Object.keys(grouped.floorByRow).length > 1
-            ? `（台下嘉賓座位 — 第${row + 1}排）`
-            : '（台下嘉賓座位）');
-        const segments = buildFloorRowSegments(config, row, seats);
-        appendGappedSeatBlock(
-          result,
-          label,
-          segments,
-          view,
-          sub,
-          anchorCol,
-          getRowAisleGap(config, row, 'floor'),
-        );
-      });
+    let floorEntries = Object.entries(grouped.floorByRow).sort(
+      ([a], [b]) => Number(a) - Number(b),
+    );
+    if (rotated180) floorEntries = [...floorEntries].reverse();
+    floorEntries.forEach(([rowKey, seats]) => {
+      const row = Number(rowKey);
+      const label = isSigning
+        ? (Object.keys(grouped.floorByRow).length > 1
+          ? `（見證席 — 第${row + 1}排）`
+          : '（見證席）')
+        : (Object.keys(grouped.floorByRow).length > 1
+          ? `（台下嘉賓座位 — 第${row + 1}排）`
+          : '（台下嘉賓座位）');
+      const segments = maybeReverseSegments(
+        buildFloorRowSegments(config, row, seats),
+        rotated180,
+      );
+      appendGappedSeatBlock(
+        result,
+        label,
+        segments,
+        view,
+        sub,
+        anchorCol,
+        getRowAisleGap(config, row, 'floor'),
+      );
+    });
+  };
+
+  if (rotated180) {
+    appendFloorBlocks();
+    appendMainBlock();
+    appendStageBlocks();
+  } else {
+    appendStageBlocks();
+    appendMainBlock();
+    appendFloorBlocks();
   }
 
   const vipSeats = sortSeatsPhysical(view.seats.filter((s) => s.zone === 'vip'));

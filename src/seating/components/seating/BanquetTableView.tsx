@@ -224,6 +224,8 @@ interface BanquetTableViewProps {
   toolbarMode: 'normal' | 'lock' | 'renumber' | 'aisle' | 'layout';
   dragDisabled: boolean;
   dndEnabled?: boolean;
+  /** 平面圖轉 180° 時，桌內座位同步旋轉 */
+  rotated180?: boolean;
   onSeatClick: (seatId: string) => void;
   onTableClick?: (tableKey: string) => void;
   onRemoveGuest?: (seatId: string, e: React.MouseEvent) => void;
@@ -331,6 +333,7 @@ export default memo(function BanquetTableView({
   toolbarMode,
   dragDisabled,
   dndEnabled = false,
+  rotated180 = false,
   onSeatClick,
   onTableClick,
   onRemoveGuest,
@@ -440,7 +443,8 @@ export default memo(function BanquetTableView({
             {coreLabel}
           </div>
           {sorted.map((seat, i) => {
-            const angle = (i / total) * 2 * Math.PI - Math.PI / 2;
+            const angle =
+              (i / total) * 2 * Math.PI - Math.PI / 2 + (rotated180 ? Math.PI : 0);
             const x = Math.cos(angle) * radius;
             const y = Math.sin(angle) * radius;
             return renderSeat(seat, {
@@ -453,7 +457,15 @@ export default memo(function BanquetTableView({
     );
   }
 
-  const { top, bottom, left, right } = splitLongTableSeats(seats);
+  const sides = splitLongTableSeats(seats);
+  const top = rotated180 ? [...sides.bottom].reverse() : sides.top;
+  const bottom = rotated180 ? [...sides.top].reverse() : sides.bottom;
+  const left = rotated180 ? [...sides.right].reverse() : sides.left;
+  const right = rotated180 ? [...sides.left].reverse() : sides.right;
+  const topSide: LongTableAdjustSide = rotated180 ? 'bottom' : 'top';
+  const bottomSide: LongTableAdjustSide = rotated180 ? 'top' : 'bottom';
+  const leftSide: LongTableAdjustSide = rotated180 ? 'sideRight' : 'sideLeft';
+  const rightSide: LongTableAdjustSide = rotated180 ? 'sideLeft' : 'sideRight';
   const horizontalCount = Math.max(top.length, bottom.length, 1);
   const verticalCount = Math.max(left.length, right.length, 1);
   const hasSideColumns = left.length > 0 || right.length > 0;
@@ -491,7 +503,7 @@ export default memo(function BanquetTableView({
             <LongSideControls
               label="上排"
               count={top.length}
-              side="top"
+              side={topSide}
               show={canAdjustSeats}
               onAdjustSeats={onAdjustSeats}
             />
@@ -505,7 +517,7 @@ export default memo(function BanquetTableView({
                 <LongSideControls
                   label="左側"
                   count={left.length}
-                  side="sideLeft"
+                  side={leftSide}
                   vertical
                   show={canAdjustSeats}
                   onAdjustSeats={onAdjustSeats}
@@ -519,7 +531,7 @@ export default memo(function BanquetTableView({
                 <LongSideControls
                   label="右側"
                   count={right.length}
-                  side="sideRight"
+                  side={rightSide}
                   vertical
                   show={canAdjustSeats}
                   onAdjustSeats={onAdjustSeats}
@@ -536,7 +548,7 @@ export default memo(function BanquetTableView({
             <LongSideControls
               label="下排"
               count={bottom.length}
-              side="bottom"
+              side={bottomSide}
               show={canAdjustSeats}
               onAdjustSeats={onAdjustSeats}
             />

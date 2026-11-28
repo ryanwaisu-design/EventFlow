@@ -247,6 +247,8 @@ export interface SubEvent {
   seats: Seat[];
   assignments: Record<string, SeatAssignment>;
   showTooltip: boolean;
+  /** 平面圖轉 180°：舞台／簽約台在最下方 */
+  chartRotated180?: boolean;
   customTableNumbers?: Record<string, string | number>;
   vipLounge?: VipLoungeConfig;
   /** 手動勾選出席此子活動的嘉賓 ID */
@@ -295,6 +297,8 @@ export interface SeatingPlan {
   seats: Seat[];
   assignments: Record<string, SeatAssignment>;
   showTooltip: boolean;
+  /** 平面圖轉 180°：舞台／簽約台在最下方 */
+  chartRotated180?: boolean;
   customTableNumbers?: Record<string, string | number>;
   participantGuestIds: string[];
   participations: Record<string, GuestParticipation>;
