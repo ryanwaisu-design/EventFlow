@@ -74,17 +74,46 @@ export default function Invitations() {
     return list;
   }, [records, search, statusFilter, categoryFilter, sortBy]);
 
-  const existingGuestIds = new Set(records.map((r) => r.guestId));
-  const availableGuests = guests.filter((g) => {
-    if (existingGuestIds.has(g.id)) return false;
-    if (addCategoryFilter && g.category !== addCategoryFilter) return false;
-    const aff = getPrimaryAffiliation(g);
-    const q = addSearch.toLowerCase();
-    return !q
-      || g.name?.toLowerCase().includes(q)
-      || aff.organization?.toLowerCase().includes(q)
-      || aff.title?.toLowerCase().includes(q);
-  });
+  const existingGuestIds = useMemo(
+    () => new Set(records.map((r) => r.guestId)),
+    [records],
+  );
+
+  const availableGuests = useMemo(() => {
+    const q = addSearch.trim().toLowerCase();
+    const list = guests.filter((g) => {
+      if (existingGuestIds.has(g.id)) return false;
+      if (addCategoryFilter && g.category !== addCategoryFilter) return false;
+      if (!q) return true;
+      const haystack = [
+        g.name,
+        g.email,
+        g.phone,
+        g.subcategory,
+        g.jobLevel,
+        ...(Array.isArray(g.affiliations)
+          ? g.affiliations.flatMap((a) => [a?.organization, a?.title])
+          : []),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      const primary = getPrimaryAffiliation(g);
+      return (
+        haystack.includes(q)
+        || (primary.organization || '').toLowerCase().includes(q)
+        || (primary.title || '').toLowerCase().includes(q)
+      );
+    });
+    // 新加入的嘉賓排前面，方便剛從資料庫新增後立刻找到
+    list.sort((a, b) => {
+      const tb = Date.parse(b.updatedAt || b.createdAt || '') || 0;
+      const ta = Date.parse(a.updatedAt || a.createdAt || '') || 0;
+      if (tb !== ta) return tb - ta;
+      return (a.name || '').localeCompare(b.name || '', 'zh-Hant');
+    });
+    return list;
+  }, [guests, existingGuestIds, addCategoryFilter, addSearch]);
 
   const openAddModal = () => {
     setAddSearch('');
@@ -372,9 +401,10 @@ export default function Invitations() {
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <input
             className="input flex-1"
-            placeholder="搜尋姓名或單位..."
+            placeholder="搜尋姓名、單位、職銜、電話或電郵..."
             value={addSearch}
             onChange={(e) => setAddSearch(e.target.value)}
+            autoFocus
           />
           <CategoryFilterSelect
             categories={guestCategories}
@@ -382,6 +412,25 @@ export default function Invitations() {
             onChange={setAddCategoryFilter}
             className="sm:w-40"
           />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-muted">
+          <span>
+            可添加 {availableGuests.length} 位
+            {guests.length ? `（資料庫 ${guests.length} 位，已在活動 ${existingGuestIds.size} 位）` : ''}
+            {availableGuests.length > 0 ? ' · 新加入者排前' : ''}
+          </span>
+          {availableGuests.length > 0 && (
+            <button
+              type="button"
+              className="text-accent hover:text-accent-hover"
+              onClick={() => {
+                if (addSelected.size === availableGuests.length) setAddSelected(new Set());
+                else setAddSelected(new Set(availableGuests.map((g) => g.id)));
+              }}
+            >
+              {addSelected.size === availableGuests.length ? '取消全選' : '全選目前清單'}
+            </button>
+          )}
         </div>
         <div className="max-h-80 overflow-y-auto space-y-2 mb-4">
           {availableGuests.map((g) => {
@@ -398,7 +447,15 @@ export default function Invitations() {
               </label>
             );
           })}
-          {availableGuests.length === 0 && <p className="text-muted text-center py-4">沒有可添加的嘉賓</p>}
+          {availableGuests.length === 0 && (
+            <p className="text-muted text-center py-4">
+              {guests.length === 0
+                ? '嘉賓資料庫尚無嘉賓，請先到「嘉賓資料庫」新增'
+                : addSearch.trim() || addCategoryFilter
+                  ? '沒有符合搜尋／類別的可添加嘉賓'
+                  : '資料庫嘉賓均已在此活動中'}
+            </p>
+          )}
         </div>
         <div className="flex justify-end gap-3">
           <button type="button" onClick={closeAddModal} className="btn-secondary">取消</button>
