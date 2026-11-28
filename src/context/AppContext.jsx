@@ -343,8 +343,9 @@ export function AppProvider({ children }) {
     return normalized;
   }, [persist, data.events]);
 
-  const syncSeatingParticipants = useCallback((eventId) => {
-    const plan = ensureSeatingPlan(eventId);
+  const syncSeatingParticipants = useCallback((eventId, planOverride) => {
+    // 可傳入目前編輯中的 plan，避免用舊的 storage 覆寫剛設定的佔位人數
+    const plan = planOverride || ensureSeatingPlan(eventId);
     const records = data.attendance.filter((a) => a.eventId === eventId);
     const synced = syncParticipantsFromAttendance(plan, records);
     return upsertSeatingPlan(synced);

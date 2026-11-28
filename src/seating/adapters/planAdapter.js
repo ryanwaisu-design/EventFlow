@@ -39,15 +39,27 @@ export function syncParticipantsFromAttendance(plan, attendanceRecords, { status
     .map((a) => a.guestId);
 
   const idSet = new Set(nextIds);
-  const participations = { ...migrated.participations };
+  // 以當前子活動的 participations 為準（含設定頁已填的佔位）
+  const currentSub =
+    migrated.subEvents?.find((s) => s.id === migrated.currentSubEventId)
+    ?? migrated.subEvents?.[0];
+  const participations = {
+    ...(currentSub?.participations ?? migrated.participations ?? {}),
+  };
 
   for (const guestId of nextIds) {
     const att = attendanceRecords.find((a) => a.guestId === guestId);
-    const prev = participations[guestId] ?? defaultParticipation(guestId);
+    const prev = participations[guestId];
+    const isNew = !prev;
+    const base = prev ?? defaultParticipation(guestId);
+    // 新嘉賓才用邀請「陪同人數+1」當預設佔位；已設定過的 floorSeatCount 不可覆寫
+    const floorSeatCount = isNew
+      ? Math.max(1, (att?.companionCount ?? 0) + 1)
+      : Math.max(1, base.floorSeatCount ?? 1);
     participations[guestId] = normalizeParticipation({
-      ...prev,
+      ...base,
       guestId,
-      floorSeatCount: Math.max(1, (att?.companionCount ?? 0) + 1),
+      floorSeatCount,
     });
   }
 

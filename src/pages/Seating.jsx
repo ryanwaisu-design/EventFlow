@@ -44,7 +44,12 @@ export default function Seating() {
     if (!eventId || !event) return;
     // 每次進入／出席名單變更時，都把確認出席嘉賓同步進當前子活動
     // （舊邏輯只在「尚無 participant」時同步，導致新出席者進不了排位）
-    const synced = syncSeatingParticipants(eventId);
+    // 若 workspace 已有同一活動方案，以其為底，保留設定頁已填的佔位
+    const workspace = useSeatingWorkspaceStore.getState().plan;
+    const synced = syncSeatingParticipants(
+      eventId,
+      workspace?.eventId === eventId ? workspace : undefined,
+    );
     const plan = normalizePlan(synced, event) || createEmptyPlan(eventId, event);
     const attendanceByGuestId = Object.fromEntries(
       (attendance || [])

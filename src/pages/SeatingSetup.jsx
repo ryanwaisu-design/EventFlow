@@ -346,14 +346,15 @@ export default function SeatingSetup({ event, plan, guests, onEnterDashboard }) 
   const stats = useMemo(() => planStats(plan), [plan]);
 
   const handleSyncParticipants = () => {
-    const synced = syncSeatingParticipants(event.id);
+    const synced = syncSeatingParticipants(event.id, getPlan());
     replacePlan(synced);
     showToast('已將出席名單同步至當前子活動', 'success');
   };
 
   const enterDashboard = () => {
     // 進入排位前再同步一次，避免剛標記出席但尚未按「同步」的嘉賓漏掉
-    const synced = syncSeatingParticipants(event.id);
+    // 以目前 workspace plan 為底，保留設定頁佔位人數
+    const synced = syncSeatingParticipants(event.id, getPlan());
     replacePlan(synced);
     const current = getPlan() || synced;
     if (!current) return;
