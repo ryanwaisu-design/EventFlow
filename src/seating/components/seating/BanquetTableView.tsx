@@ -224,8 +224,8 @@ interface BanquetTableViewProps {
   toolbarMode: 'normal' | 'lock' | 'renumber' | 'aisle' | 'layout';
   dragDisabled: boolean;
   dndEnabled?: boolean;
-  /** 平面圖轉 180° 時，桌內座位同步旋轉 */
-  rotated180?: boolean;
+  /** 平面圖轉 90°（順時針）時，桌內座位同步旋轉 */
+  rotated90?: boolean;
   onSeatClick: (seatId: string) => void;
   onTableClick?: (tableKey: string) => void;
   onRemoveGuest?: (seatId: string, e: React.MouseEvent) => void;
@@ -333,7 +333,7 @@ export default memo(function BanquetTableView({
   toolbarMode,
   dragDisabled,
   dndEnabled = false,
-  rotated180 = false,
+  rotated90 = false,
   onSeatClick,
   onTableClick,
   onRemoveGuest,
@@ -444,7 +444,7 @@ export default memo(function BanquetTableView({
           </div>
           {sorted.map((seat, i) => {
             const angle =
-              (i / total) * 2 * Math.PI - Math.PI / 2 + (rotated180 ? Math.PI : 0);
+              (i / total) * 2 * Math.PI - Math.PI / 2 + (rotated90 ? Math.PI / 2 : 0);
             const x = Math.cos(angle) * radius;
             const y = Math.sin(angle) * radius;
             return renderSeat(seat, {
@@ -458,14 +458,15 @@ export default memo(function BanquetTableView({
   }
 
   const sides = splitLongTableSeats(seats);
-  const top = rotated180 ? [...sides.bottom].reverse() : sides.top;
-  const bottom = rotated180 ? [...sides.top].reverse() : sides.bottom;
-  const left = rotated180 ? [...sides.right].reverse() : sides.left;
-  const right = rotated180 ? [...sides.left].reverse() : sides.right;
-  const topSide: LongTableAdjustSide = rotated180 ? 'bottom' : 'top';
-  const bottomSide: LongTableAdjustSide = rotated180 ? 'top' : 'bottom';
-  const leftSide: LongTableAdjustSide = rotated180 ? 'sideRight' : 'sideLeft';
-  const rightSide: LongTableAdjustSide = rotated180 ? 'sideLeft' : 'sideRight';
+  // 順時針 90°：上→右、右→下、下→左、左→上
+  const top = rotated90 ? sides.left : sides.top;
+  const right = rotated90 ? sides.top : sides.right;
+  const bottom = rotated90 ? [...sides.right].reverse() : sides.bottom;
+  const left = rotated90 ? [...sides.bottom].reverse() : sides.left;
+  const topSide: LongTableAdjustSide = rotated90 ? 'sideLeft' : 'top';
+  const rightSide: LongTableAdjustSide = rotated90 ? 'top' : 'sideRight';
+  const bottomSide: LongTableAdjustSide = rotated90 ? 'sideRight' : 'bottom';
+  const leftSide: LongTableAdjustSide = rotated90 ? 'bottom' : 'sideLeft';
   const horizontalCount = Math.max(top.length, bottom.length, 1);
   const verticalCount = Math.max(left.length, right.length, 1);
   const hasSideColumns = left.length > 0 || right.length > 0;

@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react';
 import { Crown, Minus, Plus } from 'lucide-react';
 import SeatCell from './SeatCell';
 import BanquetTableView from './BanquetTableView';
-import type { Seat, SeatingPlan } from '../../types';
+import { isChartRotated90, type Seat, type SeatingPlan } from '../../types';
 import { groupSeats, isBanquetLayout } from '../../utils/seatLayout';
 import type { SeatingView } from '../../utils/seatingView';
 import { sortSeatsPhysical } from '../../utils/rankOrder';
@@ -85,14 +85,26 @@ export default memo(function SeatingChart({
   const stageZoneTitle = isSigning ? '簽約席' : '台上';
   const stageBackdropLabel = isSigning ? '簽約台' : '舞台 / LED 顯示屏';
   const audienceZoneTitle = isSigning ? '見證席' : '台下';
-  const rotated180 = Boolean(plan.chartRotated180 ?? view.chartRotated180);
+  const rotated90 = isChartRotated90(plan) || view.chartRotated90;
 
-  const maybeReverseList = <T,>(items: T[]): T[] =>
-    rotated180 ? [...items].reverse() : items;
+  /** 轉 90° 後：原上→下變成右→左，故列序反轉（後排在左、近台在右） */
+  const maybeReverseFor90 = <T,>(items: T[]): T[] =>
+    rotated90 ? [...items].reverse() : items;
 
   const renderAisleSpacer = (row: number, zone: 'floor' | 'stage', key: string) => {
     const gap = getRowAisleGap(venueConfig, row, zone);
     if (gap <= 0) return null;
+    if (rotated90) {
+      return (
+        <div
+          key={key}
+          className="banquet-table-aisle row-aisle row-aisle--vertical"
+          style={{ height: rowAisleWidthPx(gap), minHeight: rowAisleWidthPx(gap), width: '100%' }}
+          title="走道"
+          aria-label="走道"
+        />
+      );
+    }
     return (
       <div
         key={key}
@@ -165,18 +177,21 @@ export default memo(function SeatingChart({
     seats: Seat[],
     rowClass: string,
   ) => {
-    const rawSegments =
+    // 順時針 90°：原左→右變成上→下，段內順序不變
+    const segments =
       zone === 'stage'
         ? buildStageRowSegments(venueConfig, row, seats)
         : buildFloorRowSegments(venueConfig, row, seats);
-    const segments = rotated180
-      ? [...rawSegments].reverse().map((segment) => [...segment].reverse())
-      : rawSegments;
     return (
-      <div className={`seat-row seat-row-nowrap ${rowClass}`}>
+      <div
+        className={`seat-row seat-row-nowrap ${rowClass}${rotated90 ? ' seat-row--vertical' : ''}`}
+      >
         {segments.flatMap((segment, index) => {
           const nodes = [
-            <div key={`${rowClass}-seg-${index}`} className="seat-row-segment">
+            <div
+              key={`${rowClass}-seg-${index}`}
+              className={`seat-row-segment${rotated90 ? ' seat-row-segment--vertical' : ''}`}
+            >
               {renderSeats(segment, { row, zone })}
             </div>,
           ];
@@ -192,6 +207,17 @@ export default memo(function SeatingChart({
 
   const floorTableRowStyle = (row: number): React.CSSProperties => {
     const aisleGap = banquetConfig ? getRowAisleGap(venueConfig, row, 'floor') : 0;
+    if (rotated90) {
+      return {
+        display: 'flex',
+        flexFlow: 'column nowrap',
+        justifyContent: 'flex-start',
+        alignItems: 'center',
+        gap: aisleGap > 0 ? '0.25rem' : `${roundTableGapPx}px`,
+        margin: 0,
+        padding: '0.15rem 0.1rem',
+      };
+    }
     return {
       display: 'flex',
       flexFlow: 'row nowrap',
@@ -215,7 +241,7 @@ export default memo(function SeatingChart({
     toolbarMode,
     dragDisabled,
     dndEnabled,
-    rotated180,
+    rotated90,
     onSeatClick,
     onRemoveGuest,
   };
@@ -255,21 +281,26 @@ export default memo(function SeatingChart({
   const showStage = Object.keys(grouped.stageByRow).length > 0;
   const showAudience = !stageOnly;
 
-  const stageRows = maybeReverseList(
-    Object.entries(grouped.stageByRow).sort(([a], [b]) => Number(b) - Number(a)),
+  // 預設：近舞台排在上；轉 90°：近舞台排靠近右側舞台
+  const stageRowsDefault = Object.entries(grouped.stageByRow).sort(
+    ([a], [b]) => Number(b) - Number(a),
   );
+  const stageRows = rotated90
+    ? [...stageRowsDefault].reverse()
+    : stageRowsDefault;
 
-  const floorTableRows = maybeReverseList(
+  // 預設：近台在上；轉 90°：後排在左、近台在右
+  const floorTableRows = maybeReverseFor90(
     Object.entries(grouped.floorByRowTable).sort(([a], [b]) => Number(a) - Number(b)),
   );
 
-  const floorSeatRows = maybeReverseList(
+  const floorSeatRows = maybeReverseFor90(
     Object.entries(grouped.floorByRow).sort(([a], [b]) => Number(a) - Number(b)),
   );
 
   const stageZone = showStage ? (
-    <div className={`seating-zone stage-zone${rotated180 ? ' stage-zone--bottom' : ''}`}>
-      {!rotated180 && (
+    <div className={`seating-zone stage-zone${rotated90 ? ' stage-zone--side' : ''}`}>
+      {!rotated90 && (
         <div className="stage-backdrop">
           <span>{stageBackdropLabel}</span>
         </div>
@@ -277,7 +308,7 @@ export default memo(function SeatingChart({
       <h3 className="zone-label">
         {stageZoneTitle} {seatingMode === 'stage' && <em className="mode-badge">編輯中</em>}
       </h3>
-      <div className="stage-rows">
+      <div className={`stage-rows${rotated90 ? ' stage-rows--horizontal' : ''}`}>
         {stageRows.map(([rowKey, seats]) => {
           const row = Number(rowKey);
           return (
@@ -306,8 +337,8 @@ export default memo(function SeatingChart({
           );
         })}
       </div>
-      {rotated180 && (
-        <div className="stage-backdrop stage-backdrop--bottom">
+      {rotated90 && (
+        <div className="stage-backdrop stage-backdrop--side">
           <span>{stageBackdropLabel}</span>
         </div>
       )}
@@ -316,7 +347,7 @@ export default memo(function SeatingChart({
 
   const banquetAudience =
     showAudience && banquet && (grouped.main.length > 0 || Object.keys(grouped.floorByRowTable).length > 0) ? (
-      <div className="banquet-floor-plan">
+      <div className={`banquet-floor-plan${rotated90 ? ' banquet-floor-plan--rotated-90' : ''}`}>
         {(() => {
           const mainBlock =
             grouped.main.length > 0 ? (
@@ -341,15 +372,17 @@ export default memo(function SeatingChart({
 
           const floorBlock =
             Object.keys(grouped.floorByRowTable).length > 0 ? (
-              <div className="seating-zone">
+              <div className={`seating-zone${rotated90 ? ' seating-zone--row-cols' : ''}`}>
                 <h3 className="zone-label">
                   台下 {seatingMode === 'audience' && <em className="mode-badge">編輯中</em>}
                 </h3>
+                <div className={rotated90 ? 'floor-rows-horizontal' : undefined}>
                 {floorTableRows.map(([rowKey, tables]) => {
                   const row = Number(rowKey);
                   const aisleGap = getRowAisleGap(venueConfig, row, 'floor');
-                  const tableEntries = maybeReverseList(
-                    Object.entries(tables).sort(([a], [b]) => Number(a) - Number(b)),
+                  // 轉 90°：原左桌在上，順序不變
+                  const tableEntries = Object.entries(tables).sort(
+                    ([a], [b]) => Number(a) - Number(b),
                   );
 
                   return (
@@ -392,7 +425,7 @@ export default memo(function SeatingChart({
                         </div>
                       </div>
                       <div
-                        className={`banquet-tables-row banquet-tables-row--horizontal${tableShape === 'round' ? ' banquet-tables-row--round' : ''}`}
+                        className={`banquet-tables-row banquet-tables-row--horizontal${tableShape === 'round' ? ' banquet-tables-row--round' : ''}${rotated90 ? ' banquet-tables-row--vertical' : ''}`}
                         {...(tableShape === 'round' ? { 'data-table-shape': 'round' } : {})}
                         style={floorTableRowStyle(row)}
                       >
@@ -418,10 +451,18 @@ export default memo(function SeatingChart({
                               <div
                                 key={`aisle-${row}-${tableKey}`}
                                 className="banquet-table-aisle"
-                                style={{
-                                  width: rowAisleWidthPx(aisleGap),
-                                  minWidth: rowAisleWidthPx(aisleGap),
-                                }}
+                                style={
+                                  rotated90
+                                    ? {
+                                        height: rowAisleWidthPx(aisleGap),
+                                        minHeight: rowAisleWidthPx(aisleGap),
+                                        width: '100%',
+                                      }
+                                    : {
+                                        width: rowAisleWidthPx(aisleGap),
+                                        minWidth: rowAisleWidthPx(aisleGap),
+                                      }
+                                }
                                 title="枱間走道"
                                 aria-label="枱間走道"
                               />,
@@ -433,10 +474,12 @@ export default memo(function SeatingChart({
                     </div>
                   );
                 })}
+                </div>
               </div>
             ) : null;
 
-          return rotated180 ? (
+          // 轉 90°：後排在左，主桌靠近舞台（右）
+          return rotated90 ? (
             <>
               {floorBlock}
               {mainBlock}
@@ -457,18 +500,19 @@ export default memo(function SeatingChart({
         <h3 className="zone-label head-table-label">
           <Crown size={16} className="crown-icon" /> 主桌
         </h3>
-        <div className="seat-row seat-row-nowrap main-row">
-          {renderSeats(maybeReverseList(sortSeatsPhysical(grouped.main)))}
+        <div className={`seat-row seat-row-nowrap main-row${rotated90 ? ' seat-row--vertical' : ''}`}>
+          {renderSeats(sortSeatsPhysical(grouped.main))}
         </div>
       </div>
     ) : null;
 
   const theaterAudience =
     showAudience && !banquet && Object.keys(grouped.floorByRow).length > 0 ? (
-      <div className="seating-zone">
+      <div className={`seating-zone${rotated90 ? ' seating-zone--row-cols' : ''}`}>
         <h3 className="zone-label">
           {audienceZoneTitle} {seatingMode === 'audience' && <em className="mode-badge">編輯中</em>}
         </h3>
+        <div className={rotated90 ? 'floor-rows-horizontal' : undefined}>
         {floorSeatRows.map(([rowKey, seats]) => {
           const row = Number(rowKey);
           return (
@@ -492,6 +536,7 @@ export default memo(function SeatingChart({
             </div>
           );
         })}
+        </div>
       </div>
     ) : null;
 
@@ -505,10 +550,10 @@ export default memo(function SeatingChart({
 
   return (
     <div
-      className={`seating-chart${rotated180 ? ' seating-chart--rotated-180' : ''}`}
+      className={`seating-chart${rotated90 ? ' seating-chart--rotated-90' : ''}`}
       id="seating-chart-export"
     >
-      {rotated180 ? (
+      {rotated90 ? (
         <>
           {audienceBlock}
           {stageZone}
