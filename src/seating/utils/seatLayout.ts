@@ -1,5 +1,11 @@
 import type { Guest, Seat, SeatingPlan } from '../types';
-import { isChartRotated90 } from '../types';
+import {
+  getChartRotation,
+  reverseSegmentsHorizontally,
+  rotateGridBy,
+  shouldMirrorSeats,
+  shouldReverseFloorRows,
+} from './chartRotation';
 import { longTableSeatLabel, roundTableSeatLabel, sortSeatsPhysical } from './rankOrder';
 import { getTableDisplayNumber, MAIN_TABLE_KEY } from './tableNumber';
 import {
@@ -349,8 +355,11 @@ function appendLongTableFloorRow(
   sub: SeatingPlan,
   anchorCol: number,
   gapColumns: number,
+  mirrorSeats = false,
 ): void {
-  const segments = getSortedTableSegments(tables);
+  const segments = mirrorSeats
+    ? reverseSegmentsHorizontally(getSortedTableSegments(tables))
+    : getSortedTableSegments(tables);
   if (segments.length === 0) return;
 
   const startRow = result.aoa.length;
@@ -439,20 +448,6 @@ function buildRoundTableGrid(
   return grid;
 }
 
-/** 順時針轉 90° 字串格線 */
-function rotateGrid90CW(grid: string[][]): string[][] {
-  const h = grid.length;
-  const w = grid[0]?.length ?? 0;
-  if (h === 0 || w === 0) return grid;
-  const out: string[][] = Array.from({ length: w }, () => Array(h).fill(''));
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      out[c][h - 1 - r] = grid[r]?.[c] ?? '';
-    }
-  }
-  return out;
-}
-
 /** 圓桌台下：每桌以方格近似環形，同排多桌橫向並排 */
 function appendRoundTableFloorRow(
   result: LayoutExcelResult,
@@ -461,11 +456,12 @@ function appendRoundTableFloorRow(
   view: SeatingView,
   sub: SeatingPlan,
   floorRowCount: number,
-  rotated90 = false,
+  rotation = 0 as 0 | 90 | 180 | 270,
 ): void {
-  const tableEntries = Object.entries(tables)
+  let tableEntries = Object.entries(tables)
     .map(([k, seats]) => [Number(k), seats] as const)
     .sort(([a], [b]) => a - b);
+  if (shouldMirrorSeats(rotation)) tableEntries = [...tableEntries].reverse();
   if (tableEntries.length === 0) return;
 
   const gapCols = 1;
@@ -473,7 +469,7 @@ function appendRoundTableFloorRow(
     const tableNum = getTableDisplayNumber(sub, rowIndex, tableIdx);
     const label = `桌${tableNum}`;
     const grid = buildRoundTableGrid(seats, label, view, sub);
-    return rotated90 ? rotateGrid90CW(grid) : grid;
+    return rotateGridBy(grid, rotation);
   });
 
   const gridH = Math.max(...grids.map((g) => g.length));
@@ -533,19 +529,26 @@ export function buildVisualLayout(
   const useLongRowExport = isLongTable(view);
   const anchorCol = computeExportAnchorColumn(grouped, sub, useLongRowExport);
   const config = sub.venueConfig;
-  const rotated90 = isChartRotated90(sub) || view.chartRotated90;
+  const rotation = getChartRotation(sub) || view.chartRotation || 0;
+  const reverseFloor = shouldReverseFloorRows(rotation);
+  const mirrorSeats = shouldMirrorSeats(rotation);
 
-  if (rotated90) {
-    result.aoa.push(['【平面圖轉 90°｜舞台在右】']);
+  if (rotation > 0) {
+    const place =
+      rotation === 90 ? '舞台在右' : rotation === 180 ? '舞台在下' : rotation === 270 ? '舞台在左' : '';
+    result.aoa.push([`【平面圖轉 ${rotation}°｜${place}】`]);
     result.aoa.push(['']);
   }
 
+  const maybeMirrorSegments = (segments: Seat[][]) =>
+    mirrorSeats ? reverseSegmentsHorizontally(segments) : segments;
+
   const appendStageBlocks = () => {
     if (Object.keys(grouped.stageByRow).length === 0) return;
-    // 轉 90°：近台下→近舞台（對應畫面左→右）
-    const stageEntries = Object.entries(grouped.stageByRow).sort(
+    let stageEntries = Object.entries(grouped.stageByRow).sort(
       ([a], [b]) => Number(a) - Number(b),
     );
+    if (rotation === 180) stageEntries = [...stageEntries].reverse();
     stageEntries.forEach(([rowKey, seats]) => {
       const row = Number(rowKey);
       const isSigning = view.venueConfig.type === 'signing';
@@ -554,7 +557,7 @@ export function buildVisualLayout(
         : Object.keys(grouped.stageByRow).length > 1
           ? `（台上嘉賓座位 — 第${row + 1}排）`
           : '（台上嘉賓座位）';
-      const segments = buildStageRowSegments(config, row, seats);
+      const segments = maybeMirrorSegments(buildStageRowSegments(config, row, seats));
       appendGappedSeatBlock(
         result,
         label,
@@ -573,8 +576,10 @@ export function buildVisualLayout(
       sub.venueConfig.type === 'banquet' && sub.venueConfig.headTableShape === 'round';
     if (headIsRound) {
       const label = String(sub.customTableNumbers?.[MAIN_TABLE_KEY] ?? '主桌');
-      let grid = buildRoundTableGrid(grouped.main, label, view, sub);
-      if (rotated90) grid = rotateGrid90CW(grid);
+      const grid = rotateGridBy(
+        buildRoundTableGrid(grouped.main, label, view, sub),
+        rotation,
+      );
       const titleRow = result.aoa.length;
       const cols = grid[0]?.length ?? 1;
       result.aoa.push(['（主枱嘉賓座位）', ...Array(Math.max(0, cols - 1)).fill('')]);
@@ -588,15 +593,8 @@ export function buildVisualLayout(
       });
       result.aoa.push(['']);
     } else {
-      appendGappedSeatBlock(
-        result,
-        '（主枱嘉賓座位）',
-        [sortSeatsPhysical(grouped.main)],
-        view,
-        sub,
-        anchorCol,
-        0,
-      );
+      const seats = maybeMirrorSegments([sortSeatsPhysical(grouped.main)]);
+      appendGappedSeatBlock(result, '（主枱嘉賓座位）', seats, view, sub, anchorCol, 0);
     }
   };
 
@@ -609,13 +607,21 @@ export function buildVisualLayout(
       let floorEntries = Object.entries(grouped.floorByRowTable).sort(
         ([a], [b]) => Number(a) - Number(b),
       );
-      // 轉 90°：後排先寫（對應畫面左側）
-      if (rotated90) floorEntries = [...floorEntries].reverse();
+      if (reverseFloor) floorEntries = [...floorEntries].reverse();
       floorEntries.forEach(([rowKey, tables]) => {
         const row = Number(rowKey);
         const gapCols = getRowAisleGap(config, row, 'floor');
         if (useLongRowExport) {
-          appendLongTableFloorRow(result, row, tables, view, sub, anchorCol, gapCols);
+          appendLongTableFloorRow(
+            result,
+            row,
+            tables,
+            view,
+            sub,
+            anchorCol,
+            gapCols,
+            mirrorSeats,
+          );
           return;
         }
         if (useRoundTableExport) {
@@ -626,12 +632,14 @@ export function buildVisualLayout(
             view,
             sub,
             floorRowCount,
-            rotated90,
+            rotation,
           );
           return;
         }
 
-        const segments = buildFloorRowSegments(config, row, [], tables);
+        const segments = maybeMirrorSegments(
+          buildFloorRowSegments(config, row, [], tables),
+        );
         const label =
           floorRowCount > 1
             ? `（台下嘉賓座位 — 第${row + 1}排）`
@@ -646,7 +654,7 @@ export function buildVisualLayout(
     let floorEntries = Object.entries(grouped.floorByRow).sort(
       ([a], [b]) => Number(a) - Number(b),
     );
-    if (rotated90) floorEntries = [...floorEntries].reverse();
+    if (reverseFloor) floorEntries = [...floorEntries].reverse();
     floorEntries.forEach(([rowKey, seats]) => {
       const row = Number(rowKey);
       const label = isSigning
@@ -656,7 +664,7 @@ export function buildVisualLayout(
         : (Object.keys(grouped.floorByRow).length > 1
           ? `（台下嘉賓座位 — 第${row + 1}排）`
           : '（台下嘉賓座位）');
-      const segments = buildFloorRowSegments(config, row, seats);
+      const segments = maybeMirrorSegments(buildFloorRowSegments(config, row, seats));
       appendGappedSeatBlock(
         result,
         label,
@@ -669,8 +677,8 @@ export function buildVisualLayout(
     });
   };
 
-  // 轉 90°：由左至右 ≈ 匯出由上至下（後排→近台→台上）
-  if (rotated90) {
+  // 90°／180°：後排→近台→台上；0°／270°：台上→近台→後排
+  if (reverseFloor) {
     appendFloorBlocks();
     appendMainBlock();
     appendStageBlocks();

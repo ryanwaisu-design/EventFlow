@@ -56,6 +56,7 @@ import {
   quotaDenyMessage,
 } from '../seating/utils/guestSeats';
 import { buildSeatingView } from '../seating/utils/seatingView';
+import { getChartRotation } from '../seating/utils/chartRotation';
 import { exportSeatingLayoutExcel, exportSeatingListExcel, exportSeatingPdf } from '../seating/utils/exportSeating';
 import { FormField, Select } from '../components/ui/FormFields';
 import { canPlaceRowAisleBreaks, isSeatEligibleForAisleBreak } from '../seating/utils/rowAisle';
@@ -87,7 +88,7 @@ export default function SeatingDashboard({ event, onBackToSetup }) {
     setCustomTableNumber,
     resetAssignments,
     setShowTooltip,
-    setChartRotated90,
+    cycleChartRotation,
     saveSnapshot,
     setStep,
     setCurrentSubEvent,
@@ -610,18 +611,17 @@ export default function SeatingDashboard({ event, onBackToSetup }) {
             <input type="checkbox" checked={plan.showTooltip} onChange={(e) => setShowTooltip(e.target.checked)} />
             <Info size={14} /> 資訊卡
           </label>
-          <label className="toggle-label" title="平面圖順時針轉 90°，舞台／簽約台改在右側">
-            <input
-              type="checkbox"
-              checked={
-                plan.chartRotated90 !== undefined
-                  ? Boolean(plan.chartRotated90)
-                  : Boolean(plan.chartRotated180)
-              }
-              onChange={(e) => setChartRotated90(e.target.checked)}
-            />
-            <RotateCcw size={14} /> 轉 90°
-          </label>
+          <button
+            type="button"
+            className={`btn btn-sm ${getChartRotation(plan) > 0 ? 'btn-aisle-active' : 'btn-secondary'}`}
+            onClick={() => cycleChartRotation()}
+            title="每次按一下順時針再轉 90°（0→90→180→270→0）"
+          >
+            <RotateCcw size={14} />
+            <span>
+              {getChartRotation(plan) > 0 ? `${getChartRotation(plan)}°` : '轉 90°'}
+            </span>
+          </button>
           <button type="button" className="btn btn-secondary btn-sm btn-icon-only" disabled={!canUndo()} onClick={applyUndo} title="復原">
             <Undo2 size={16} />
           </button>

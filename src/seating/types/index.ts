@@ -247,9 +247,11 @@ export interface SubEvent {
   seats: Seat[];
   assignments: Record<string, SeatAssignment>;
   showTooltip: boolean;
-  /** 平面圖轉 90°（順時針）：舞台／簽約台在右側 */
+  /** 平面圖順時針旋轉：0｜90｜180｜270 */
+  chartRotation?: 0 | 90 | 180 | 270;
+  /** @deprecated 改用 chartRotation */
   chartRotated90?: boolean;
-  /** @deprecated 改用 chartRotated90；載入時會遷移 */
+  /** @deprecated 改用 chartRotation */
   chartRotated180?: boolean;
   customTableNumbers?: Record<string, string | number>;
   vipLounge?: VipLoungeConfig;
@@ -299,9 +301,11 @@ export interface SeatingPlan {
   seats: Seat[];
   assignments: Record<string, SeatAssignment>;
   showTooltip: boolean;
-  /** 平面圖轉 90°（順時針）：舞台／簽約台在右側 */
+  /** 平面圖順時針旋轉：0｜90｜180｜270 */
+  chartRotation?: 0 | 90 | 180 | 270;
+  /** @deprecated 改用 chartRotation */
   chartRotated90?: boolean;
-  /** @deprecated 改用 chartRotated90；載入時會遷移 */
+  /** @deprecated 改用 chartRotation */
   chartRotated180?: boolean;
   customTableNumbers?: Record<string, string | number>;
   participantGuestIds: string[];
@@ -311,15 +315,6 @@ export interface SeatingPlan {
   savedSnapshot?: string;
   createdAt: string;
   updatedAt: string;
-}
-
-/** 讀取平面圖是否轉 90°（相容舊版 chartRotated180） */
-export function isChartRotated90(plan: {
-  chartRotated90?: boolean;
-  chartRotated180?: boolean;
-}): boolean {
-  if (plan.chartRotated90 !== undefined) return Boolean(plan.chartRotated90);
-  return Boolean(plan.chartRotated180);
 }
 
 export function defaultParticipation(guestId: string): GuestParticipation {

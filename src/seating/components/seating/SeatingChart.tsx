@@ -2,11 +2,21 @@ import { memo, useMemo } from 'react';
 import { Crown, Minus, Plus } from 'lucide-react';
 import SeatCell from './SeatCell';
 import BanquetTableView from './BanquetTableView';
-import { isChartRotated90, type Seat, type SeatingPlan } from '../../types';
+import type { Seat, SeatingPlan } from '../../types';
 import { groupSeats, isBanquetLayout } from '../../utils/seatLayout';
 import type { SeatingView } from '../../utils/seatingView';
 import { sortSeatsPhysical } from '../../utils/rankOrder';
 import { roundTableRowGap } from '../../utils/guestSeats';
+import {
+  getChartRotation,
+  isChartSideways,
+  reverseSegmentsHorizontally,
+  shouldMirrorSeats,
+  shouldReverseFloorRows,
+  stagePlacement,
+  stageRendersFirst,
+  type ChartRotation,
+} from '../../utils/chartRotation';
 import {
   buildFloorRowSegments,
   buildStageRowSegments,
@@ -85,16 +95,22 @@ export default memo(function SeatingChart({
   const stageZoneTitle = isSigning ? '簽約席' : '台上';
   const stageBackdropLabel = isSigning ? '簽約台' : '舞台 / LED 顯示屏';
   const audienceZoneTitle = isSigning ? '見證席' : '台下';
-  const rotated90 = isChartRotated90(plan) || view.chartRotated90;
+  const rotation: ChartRotation = getChartRotation(plan) || view.chartRotation || 0;
+  const sideways = isChartSideways(rotation);
+  const mirrorSeats = shouldMirrorSeats(rotation);
+  const reverseFloor = shouldReverseFloorRows(rotation);
+  const stagePos = stagePlacement(rotation);
 
-  /** 轉 90° 後：原上→下變成右→左，故列序反轉（後排在左、近台在右） */
-  const maybeReverseFor90 = <T,>(items: T[]): T[] =>
-    rotated90 ? [...items].reverse() : items;
+  const maybeReverseFloor = <T,>(items: T[]): T[] =>
+    reverseFloor ? [...items].reverse() : items;
+
+  const maybeMirrorList = <T,>(items: T[]): T[] =>
+    mirrorSeats ? [...items].reverse() : items;
 
   const renderAisleSpacer = (row: number, zone: 'floor' | 'stage', key: string) => {
     const gap = getRowAisleGap(venueConfig, row, zone);
     if (gap <= 0) return null;
-    if (rotated90) {
+    if (sideways) {
       return (
         <div
           key={key}
@@ -177,20 +193,20 @@ export default memo(function SeatingChart({
     seats: Seat[],
     rowClass: string,
   ) => {
-    // 順時針 90°：原左→右變成上→下，段內順序不變
-    const segments =
+    let segments =
       zone === 'stage'
         ? buildStageRowSegments(venueConfig, row, seats)
         : buildFloorRowSegments(venueConfig, row, seats);
+    if (mirrorSeats) segments = reverseSegmentsHorizontally(segments);
     return (
       <div
-        className={`seat-row seat-row-nowrap ${rowClass}${rotated90 ? ' seat-row--vertical' : ''}`}
+        className={`seat-row seat-row-nowrap ${rowClass}${sideways ? ' seat-row--vertical' : ''}`}
       >
         {segments.flatMap((segment, index) => {
           const nodes = [
             <div
               key={`${rowClass}-seg-${index}`}
-              className={`seat-row-segment${rotated90 ? ' seat-row-segment--vertical' : ''}`}
+              className={`seat-row-segment${sideways ? ' seat-row-segment--vertical' : ''}`}
             >
               {renderSeats(segment, { row, zone })}
             </div>,
@@ -207,7 +223,7 @@ export default memo(function SeatingChart({
 
   const floorTableRowStyle = (row: number): React.CSSProperties => {
     const aisleGap = banquetConfig ? getRowAisleGap(venueConfig, row, 'floor') : 0;
-    if (rotated90) {
+    if (sideways) {
       return {
         display: 'flex',
         flexFlow: 'column nowrap',
@@ -241,7 +257,7 @@ export default memo(function SeatingChart({
     toolbarMode,
     dragDisabled,
     dndEnabled,
-    rotated90,
+    chartRotation: rotation,
     onSeatClick,
     onRemoveGuest,
   };
@@ -281,34 +297,54 @@ export default memo(function SeatingChart({
   const showStage = Object.keys(grouped.stageByRow).length > 0;
   const showAudience = !stageOnly;
 
-  // 預設：近舞台排在上；轉 90°：近舞台排靠近右側舞台
+  // 0°：近舞台在上；90°：近舞台靠右；180°：近舞台靠下；270°：近舞台靠左
   const stageRowsDefault = Object.entries(grouped.stageByRow).sort(
     ([a], [b]) => Number(b) - Number(a),
   );
-  const stageRows = rotated90
-    ? [...stageRowsDefault].reverse()
-    : stageRowsDefault;
+  const stageRows =
+    stagePos === 'right' || stagePos === 'bottom'
+      ? [...stageRowsDefault].reverse()
+      : stageRowsDefault;
 
-  // 預設：近台在上；轉 90°：後排在左、近台在右
-  const floorTableRows = maybeReverseFor90(
+  const floorTableRows = maybeReverseFloor(
     Object.entries(grouped.floorByRowTable).sort(([a], [b]) => Number(a) - Number(b)),
   );
 
-  const floorSeatRows = maybeReverseFor90(
+  const floorSeatRows = maybeReverseFloor(
     Object.entries(grouped.floorByRow).sort(([a], [b]) => Number(a) - Number(b)),
   );
 
+  const stageBackdrop = (
+    <div
+      className={`stage-backdrop${
+        stagePos === 'right' || stagePos === 'left'
+          ? ' stage-backdrop--side'
+          : stagePos === 'bottom'
+            ? ' stage-backdrop--bottom'
+            : ''
+      }`}
+    >
+      <span>{stageBackdropLabel}</span>
+    </div>
+  );
+
   const stageZone = showStage ? (
-    <div className={`seating-zone stage-zone${rotated90 ? ' stage-zone--side' : ''}`}>
-      {!rotated90 && (
-        <div className="stage-backdrop">
-          <span>{stageBackdropLabel}</span>
-        </div>
-      )}
+    <div
+      className={`seating-zone stage-zone${
+        stagePos === 'right'
+          ? ' stage-zone--side stage-zone--right'
+          : stagePos === 'left'
+            ? ' stage-zone--side stage-zone--left'
+            : stagePos === 'bottom'
+              ? ' stage-zone--bottom'
+              : ''
+      }`}
+    >
+      {(stagePos === 'top' || stagePos === 'left') && stageBackdrop}
       <h3 className="zone-label">
         {stageZoneTitle} {seatingMode === 'stage' && <em className="mode-badge">編輯中</em>}
       </h3>
-      <div className={`stage-rows${rotated90 ? ' stage-rows--horizontal' : ''}`}>
+      <div className={`stage-rows${sideways ? ' stage-rows--horizontal' : ''}`}>
         {stageRows.map(([rowKey, seats]) => {
           const row = Number(rowKey);
           return (
@@ -337,17 +373,13 @@ export default memo(function SeatingChart({
           );
         })}
       </div>
-      {rotated90 && (
-        <div className="stage-backdrop stage-backdrop--side">
-          <span>{stageBackdropLabel}</span>
-        </div>
-      )}
+      {(stagePos === 'right' || stagePos === 'bottom') && stageBackdrop}
     </div>
   ) : null;
 
   const banquetAudience =
     showAudience && banquet && (grouped.main.length > 0 || Object.keys(grouped.floorByRowTable).length > 0) ? (
-      <div className={`banquet-floor-plan${rotated90 ? ' banquet-floor-plan--rotated-90' : ''}`}>
+      <div className={`banquet-floor-plan${sideways ? ' banquet-floor-plan--sideways' : ''}`}>
         {(() => {
           const mainBlock =
             grouped.main.length > 0 ? (
@@ -372,114 +404,112 @@ export default memo(function SeatingChart({
 
           const floorBlock =
             Object.keys(grouped.floorByRowTable).length > 0 ? (
-              <div className={`seating-zone${rotated90 ? ' seating-zone--row-cols' : ''}`}>
+              <div className={`seating-zone${sideways ? ' seating-zone--row-cols' : ''}`}>
                 <h3 className="zone-label">
                   台下 {seatingMode === 'audience' && <em className="mode-badge">編輯中</em>}
                 </h3>
-                <div className={rotated90 ? 'floor-rows-horizontal' : undefined}>
-                {floorTableRows.map(([rowKey, tables]) => {
-                  const row = Number(rowKey);
-                  const aisleGap = getRowAisleGap(venueConfig, row, 'floor');
-                  // 轉 90°：原左桌在上，順序不變
-                  const tableEntries = Object.entries(tables).sort(
-                    ([a], [b]) => Number(a) - Number(b),
-                  );
+                <div className={sideways ? 'floor-rows-horizontal' : undefined}>
+                  {floorTableRows.map(([rowKey, tables]) => {
+                    const row = Number(rowKey);
+                    const aisleGap = getRowAisleGap(venueConfig, row, 'floor');
+                    const tableEntries = maybeMirrorList(
+                      Object.entries(tables).sort(([a], [b]) => Number(a) - Number(b)),
+                    );
 
-                  return (
-                    <div key={rowKey} className="floor-row-group">
-                      <div className="row-controls no-print">
-                        <span>第 {row + 1} 排</span>
-                        <div className="row-adjust-group">
-                          <span className="row-adjust-label">桌數</span>
-                          <div className="adjust-btns">
-                            <button type="button" onClick={() => adjustRowSeats(row, -1)} title="減少桌數">
-                              <Minus size={12} />
-                            </button>
-                            <button type="button" onClick={() => adjustRowSeats(row, 1)} title="增加桌數">
-                              <Plus size={12} />
-                            </button>
+                    return (
+                      <div key={rowKey} className="floor-row-group">
+                        <div className="row-controls no-print">
+                          <span>第 {row + 1} 排</span>
+                          <div className="row-adjust-group">
+                            <span className="row-adjust-label">桌數</span>
+                            <div className="adjust-btns">
+                              <button type="button" onClick={() => adjustRowSeats(row, -1)} title="減少桌數">
+                                <Minus size={12} />
+                              </button>
+                              <button type="button" onClick={() => adjustRowSeats(row, 1)} title="增加桌數">
+                                <Plus size={12} />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="row-adjust-group">
+                            <span className="row-adjust-label">座位</span>
+                            <div className="adjust-btns">
+                              <button type="button" onClick={() => adjustFloorRowSeats(row, -1)} title="減少每桌座位">
+                                <Minus size={12} />
+                              </button>
+                              <button type="button" onClick={() => adjustFloorRowSeats(row, 1)} title="增加每桌座位">
+                                <Plus size={12} />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="row-adjust-group">
+                            <span className="row-adjust-label">走道</span>
+                            <div className="adjust-btns">
+                              <button type="button" onClick={() => adjustRowAisleGap(row, -1, 'floor')} title="縮窄枱間走道">
+                                <Minus size={12} />
+                              </button>
+                              <span className="row-adjust-value">{aisleGap}</span>
+                              <button type="button" onClick={() => adjustRowAisleGap(row, 1, 'floor')} title="加寬枱間走道">
+                                <Plus size={12} />
+                              </button>
+                            </div>
                           </div>
                         </div>
-                        <div className="row-adjust-group">
-                          <span className="row-adjust-label">座位</span>
-                          <div className="adjust-btns">
-                            <button type="button" onClick={() => adjustFloorRowSeats(row, -1)} title="減少每桌座位">
-                              <Minus size={12} />
-                            </button>
-                            <button type="button" onClick={() => adjustFloorRowSeats(row, 1)} title="增加每桌座位">
-                              <Plus size={12} />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="row-adjust-group">
-                          <span className="row-adjust-label">走道</span>
-                          <div className="adjust-btns">
-                            <button type="button" onClick={() => adjustRowAisleGap(row, -1, 'floor')} title="縮窄枱間走道">
-                              <Minus size={12} />
-                            </button>
-                            <span className="row-adjust-value">{aisleGap}</span>
-                            <button type="button" onClick={() => adjustRowAisleGap(row, 1, 'floor')} title="加寬枱間走道">
-                              <Plus size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                      <div
-                        className={`banquet-tables-row banquet-tables-row--horizontal${tableShape === 'round' ? ' banquet-tables-row--round' : ''}${rotated90 ? ' banquet-tables-row--vertical' : ''}`}
-                        {...(tableShape === 'round' ? { 'data-table-shape': 'round' } : {})}
-                        style={floorTableRowStyle(row)}
-                      >
-                        {tableEntries.flatMap(([tableKey, seats], tableIndex) => {
-                          const num = getTableDisplayNumber(plan, row, Number(tableKey));
-                          const key = floorTableKey(row, Number(tableKey));
-                          const nodes = [
-                            <BanquetTableView
-                              key={tableKey}
-                              tableLabel={tableTitleLabel(num)}
-                              coreLabel={tableCoreLabel(num)}
-                              tableKey={key}
-                              tableNumber={tableShape === 'round' ? num : undefined}
-                              tableShape={tableShape}
-                              seats={sortSeatsPhysical(seats)}
-                              onTableClick={onTableClick}
-                              onAdjustSeats={(delta, side) => adjustTableSeats(key, delta, side)}
-                              {...tableProps}
-                            />,
-                          ];
-                          if (tableIndex < tableEntries.length - 1 && aisleGap > 0) {
-                            nodes.push(
-                              <div
-                                key={`aisle-${row}-${tableKey}`}
-                                className="banquet-table-aisle"
-                                style={
-                                  rotated90
-                                    ? {
-                                        height: rowAisleWidthPx(aisleGap),
-                                        minHeight: rowAisleWidthPx(aisleGap),
-                                        width: '100%',
-                                      }
-                                    : {
-                                        width: rowAisleWidthPx(aisleGap),
-                                        minWidth: rowAisleWidthPx(aisleGap),
-                                      }
-                                }
-                                title="枱間走道"
-                                aria-label="枱間走道"
+                        <div
+                          className={`banquet-tables-row banquet-tables-row--horizontal${tableShape === 'round' ? ' banquet-tables-row--round' : ''}${sideways ? ' banquet-tables-row--vertical' : ''}`}
+                          {...(tableShape === 'round' ? { 'data-table-shape': 'round' } : {})}
+                          style={floorTableRowStyle(row)}
+                        >
+                          {tableEntries.flatMap(([tableKey, seats], tableIndex) => {
+                            const num = getTableDisplayNumber(plan, row, Number(tableKey));
+                            const key = floorTableKey(row, Number(tableKey));
+                            const nodes = [
+                              <BanquetTableView
+                                key={tableKey}
+                                tableLabel={tableTitleLabel(num)}
+                                coreLabel={tableCoreLabel(num)}
+                                tableKey={key}
+                                tableNumber={tableShape === 'round' ? num : undefined}
+                                tableShape={tableShape}
+                                seats={sortSeatsPhysical(seats)}
+                                onTableClick={onTableClick}
+                                onAdjustSeats={(delta, side) => adjustTableSeats(key, delta, side)}
+                                {...tableProps}
                               />,
-                            );
-                          }
-                          return nodes;
-                        })}
+                            ];
+                            if (tableIndex < tableEntries.length - 1 && aisleGap > 0) {
+                              nodes.push(
+                                <div
+                                  key={`aisle-${row}-${tableKey}`}
+                                  className="banquet-table-aisle"
+                                  style={
+                                    sideways
+                                      ? {
+                                          height: rowAisleWidthPx(aisleGap),
+                                          minHeight: rowAisleWidthPx(aisleGap),
+                                          width: '100%',
+                                        }
+                                      : {
+                                          width: rowAisleWidthPx(aisleGap),
+                                          minWidth: rowAisleWidthPx(aisleGap),
+                                        }
+                                  }
+                                  title="枱間走道"
+                                  aria-label="枱間走道"
+                                />,
+                              );
+                            }
+                            return nodes;
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
                 </div>
               </div>
             ) : null;
 
-          // 轉 90°：後排在左，主桌靠近舞台（右）
-          return rotated90 ? (
+          return reverseFloor ? (
             <>
               {floorBlock}
               {mainBlock}
@@ -500,42 +530,42 @@ export default memo(function SeatingChart({
         <h3 className="zone-label head-table-label">
           <Crown size={16} className="crown-icon" /> 主桌
         </h3>
-        <div className={`seat-row seat-row-nowrap main-row${rotated90 ? ' seat-row--vertical' : ''}`}>
-          {renderSeats(sortSeatsPhysical(grouped.main))}
+        <div className={`seat-row seat-row-nowrap main-row${sideways ? ' seat-row--vertical' : ''}`}>
+          {renderSeats(maybeMirrorList(sortSeatsPhysical(grouped.main)))}
         </div>
       </div>
     ) : null;
 
   const theaterAudience =
     showAudience && !banquet && Object.keys(grouped.floorByRow).length > 0 ? (
-      <div className={`seating-zone${rotated90 ? ' seating-zone--row-cols' : ''}`}>
+      <div className={`seating-zone${sideways ? ' seating-zone--row-cols' : ''}`}>
         <h3 className="zone-label">
           {audienceZoneTitle} {seatingMode === 'audience' && <em className="mode-badge">編輯中</em>}
         </h3>
-        <div className={rotated90 ? 'floor-rows-horizontal' : undefined}>
-        {floorSeatRows.map(([rowKey, seats]) => {
-          const row = Number(rowKey);
-          return (
-            <div key={rowKey} className="floor-row-group">
-              <div className="row-controls no-print">
-                <span>{isSigning ? `見證 第 ${row + 1} 排` : `第 ${row + 1} 排`}</span>
-                <div className="row-adjust-group">
-                  <span className="row-adjust-label">座位</span>
-                  <div className="adjust-btns">
-                    <button type="button" onClick={() => adjustFloorRowSeats(row, -1)} title="減少座位">
-                      <Minus size={12} />
-                    </button>
-                    <button type="button" onClick={() => adjustFloorRowSeats(row, 1)} title="增加座位">
-                      <Plus size={12} />
-                    </button>
+        <div className={sideways ? 'floor-rows-horizontal' : undefined}>
+          {floorSeatRows.map(([rowKey, seats]) => {
+            const row = Number(rowKey);
+            return (
+              <div key={rowKey} className="floor-row-group">
+                <div className="row-controls no-print">
+                  <span>{isSigning ? `見證 第 ${row + 1} 排` : `第 ${row + 1} 排`}</span>
+                  <div className="row-adjust-group">
+                    <span className="row-adjust-label">座位</span>
+                    <div className="adjust-btns">
+                      <button type="button" onClick={() => adjustFloorRowSeats(row, -1)} title="減少座位">
+                        <Minus size={12} />
+                      </button>
+                      <button type="button" onClick={() => adjustFloorRowSeats(row, 1)} title="增加座位">
+                        <Plus size={12} />
+                      </button>
+                    </div>
                   </div>
+                  {renderAisleControls(row, 'floor', { showSegments: true })}
                 </div>
-                {renderAisleControls(row, 'floor', { showSegments: true })}
+                {renderSegmentedSeatRow(row, 'floor', seats, 'theater-row')}
               </div>
-              {renderSegmentedSeatRow(row, 'floor', seats, 'theater-row')}
-            </div>
-          );
-        })}
+            );
+          })}
         </div>
       </div>
     ) : null;
@@ -550,18 +580,18 @@ export default memo(function SeatingChart({
 
   return (
     <div
-      className={`seating-chart${rotated90 ? ' seating-chart--rotated-90' : ''}`}
+      className={`seating-chart seating-chart--rot-${rotation}`}
       id="seating-chart-export"
     >
-      {rotated90 ? (
+      {stageRendersFirst(rotation) ? (
         <>
-          {audienceBlock}
           {stageZone}
+          {audienceBlock}
         </>
       ) : (
         <>
-          {stageZone}
           {audienceBlock}
+          {stageZone}
         </>
       )}
     </div>

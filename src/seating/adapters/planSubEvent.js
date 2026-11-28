@@ -1,11 +1,12 @@
 import { generateId, nowISO } from '../../utils/helpers';
 import { defaultParticipation, defaultVenueConfig, normalizeParticipation } from '../types';
+import { getChartRotation } from '../utils/chartRotation';
 import { generateAssignments, generateSeats, mergeAssignments } from '../utils/seatGenerator';
 import { defaultVipLounge, normalizeVipLounge, syncSubEventVipLounge } from '../utils/vipLounge';
 
 const SUB_FIELDS = [
   'name', 'date', 'time', 'location',
-  'venueType', 'venueConfig', 'seats', 'assignments', 'showTooltip', 'chartRotated90', 'customTableNumbers',
+  'venueType', 'venueConfig', 'seats', 'assignments', 'showTooltip', 'chartRotation', 'customTableNumbers',
   'vipLounge',
   'participantGuestIds', 'participations', 'step',
 ];
@@ -33,7 +34,7 @@ export function createSubEvent(partial = {}) {
     seats,
     assignments: generateAssignments(seats),
     showTooltip: true,
-    chartRotated90: false,
+    chartRotation: 0,
     customTableNumbers: {},
     participantGuestIds: [],
     participations: {},
@@ -69,10 +70,7 @@ export function normalizeSubEvent(sub) {
     customTableNumbers: sub.customTableNumbers ?? {},
     participantGuestIds: sub.participantGuestIds ?? [],
     showTooltip: sub.showTooltip ?? true,
-    chartRotated90:
-      sub.chartRotated90 !== undefined
-        ? Boolean(sub.chartRotated90)
-        : Boolean(sub.chartRotated180),
+    chartRotation: getChartRotation(sub),
     step: sub.step ?? 'setup',
     vipLounge: normalizeVipLounge(sub.vipLounge),
   });
@@ -117,10 +115,7 @@ export function migratePlanToSubEvents(plan, eventMeta = {}) {
     seats: plan.seats ?? [],
     assignments: plan.assignments ?? {},
     showTooltip: plan.showTooltip ?? true,
-    chartRotated90:
-      plan.chartRotated90 !== undefined
-        ? Boolean(plan.chartRotated90)
-        : Boolean(plan.chartRotated180),
+    chartRotation: getChartRotation(plan),
     customTableNumbers: plan.customTableNumbers,
     participantGuestIds: plan.participantGuestIds ?? [],
     participations: plan.participations ?? {},

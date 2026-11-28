@@ -5,6 +5,7 @@ import type {
   SeatingPlan,
   VenueConfig,
 } from '../types';
+import { getChartRotation, type ChartRotation } from './chartRotation';
 
 export interface EventFlowEventMeta {
   name: string;
@@ -29,8 +30,8 @@ export interface SeatingView {
   assignments: Record<string, SeatAssignment>;
   customTableNumbers?: Record<string, string | number>;
   showTooltip: boolean;
-  /** 平面圖轉 90°：舞台在右側 */
-  chartRotated90: boolean;
+  /** 平面圖順時針旋轉：0｜90｜180｜270 */
+  chartRotation: ChartRotation;
   guests: Guest[];
 }
 
@@ -39,10 +40,6 @@ export function buildSeatingView(
   plan: SeatingPlan,
   guests: Guest[],
 ): SeatingView {
-  const chartRotated90 =
-    plan.chartRotated90 !== undefined
-      ? Boolean(plan.chartRotated90)
-      : Boolean(plan.chartRotated180);
   return {
     name: event.name,
     date: event.date ?? '',
@@ -53,7 +50,7 @@ export function buildSeatingView(
     assignments: plan.assignments,
     customTableNumbers: plan.customTableNumbers,
     showTooltip: plan.showTooltip,
-    chartRotated90,
+    chartRotation: getChartRotation(plan),
     guests,
   };
 }

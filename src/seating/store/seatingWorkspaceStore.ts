@@ -61,6 +61,7 @@ import {
   syncParticipationSeatRefs,
   updateVenueConfigOnPlan,
 } from '../utils/planUtils';
+import { getChartRotation, nextChartRotation } from '../utils/chartRotation';
 
 function now(): string {
   return new Date().toISOString();
@@ -165,7 +166,7 @@ function snapshotPlan(plan: SeatingPlan): string {
     participations: plan.participations,
     participantGuestIds: plan.participantGuestIds,
     showTooltip: plan.showTooltip,
-    chartRotated90: plan.chartRotated90,
+    chartRotation: plan.chartRotation,
     step: plan.step,
     vipLounge: plan.vipLounge,
   });
@@ -195,7 +196,8 @@ interface SeatingWorkspaceStore {
   setCustomTableNumber: (tableKey: string, value: string | undefined, swapWithKey?: string) => void;
   resetAssignments: () => void;
   setShowTooltip: (show: boolean) => void;
-  setChartRotated90: (rotated: boolean) => void;
+  /** 每次呼叫順時針再轉 90°：0→90→180→270→0 */
+  cycleChartRotation: () => void;
 
   saveSnapshot: () => void;
   revertToSaved: () => void;
@@ -473,10 +475,18 @@ export const useSeatingWorkspaceStore = create<SeatingWorkspaceStore>((set, get)
     set({ plan: touch({ ...plan, showTooltip: show }) });
   },
 
-  setChartRotated90: (rotated) => {
+  cycleChartRotation: () => {
     const plan = get().plan;
     if (!plan) return;
-    set({ plan: touch({ ...plan, chartRotated90: rotated, chartRotated180: undefined }) });
+    const next = nextChartRotation(getChartRotation(plan));
+    set({
+      plan: touch({
+        ...plan,
+        chartRotation: next,
+        chartRotated90: undefined,
+        chartRotated180: undefined,
+      }),
+    });
   },
 
   saveSnapshot: () => {

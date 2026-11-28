@@ -3,10 +3,26 @@ import { Crown, Lock, Minus, Plus, X } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import type { Guest, Seat, SeatAssignment } from '../../types';
 import type { LongTableAdjustSide } from '../../store/seatingWorkspaceStore';
+import type { ChartRotation } from '../../utils/chartRotation';
 import { roundTableRadius, roundTableSize } from '../../utils/guestSeats';
 import { getGuestFromMap } from '../../utils/guestLookup';
 import { longTableSeatLabel, roundTableSeatLabel } from '../../utils/rankOrder';
 import SeatGuestName from './SeatGuestName';
+
+function rotateLongSidesCw(sides: {
+  top: Seat[];
+  bottom: Seat[];
+  left: Seat[];
+  right: Seat[];
+}) {
+  return {
+    top: sides.left,
+    right: sides.top,
+    bottom: [...sides.right].reverse(),
+    left: [...sides.bottom].reverse(),
+  };
+}
+
 
 interface BanquetSeatNodeProps {
   seat: Seat;
@@ -224,8 +240,8 @@ interface BanquetTableViewProps {
   toolbarMode: 'normal' | 'lock' | 'renumber' | 'aisle' | 'layout';
   dragDisabled: boolean;
   dndEnabled?: boolean;
-  /** 平面圖轉 90°（順時針）時，桌內座位同步旋轉 */
-  rotated90?: boolean;
+  /** 平面圖順時針旋轉角度 */
+  chartRotation?: ChartRotation;
   onSeatClick: (seatId: string) => void;
   onTableClick?: (tableKey: string) => void;
   onRemoveGuest?: (seatId: string, e: React.MouseEvent) => void;
@@ -333,7 +349,7 @@ export default memo(function BanquetTableView({
   toolbarMode,
   dragDisabled,
   dndEnabled = false,
-  rotated90 = false,
+  chartRotation = 0,
   onSeatClick,
   onTableClick,
   onRemoveGuest,
@@ -444,7 +460,7 @@ export default memo(function BanquetTableView({
           </div>
           {sorted.map((seat, i) => {
             const angle =
-              (i / total) * 2 * Math.PI - Math.PI / 2 + (rotated90 ? Math.PI / 2 : 0);
+              (i / total) * 2 * Math.PI - Math.PI / 2 + (chartRotation * Math.PI) / 180;
             const x = Math.cos(angle) * radius;
             const y = Math.sin(angle) * radius;
             return renderSeat(seat, {
@@ -457,16 +473,24 @@ export default memo(function BanquetTableView({
     );
   }
 
-  const sides = splitLongTableSeats(seats);
-  // 順時針 90°：上→右、右→下、下→左、左→上
-  const top = rotated90 ? sides.left : sides.top;
-  const right = rotated90 ? sides.top : sides.right;
-  const bottom = rotated90 ? [...sides.right].reverse() : sides.bottom;
-  const left = rotated90 ? [...sides.bottom].reverse() : sides.left;
-  const topSide: LongTableAdjustSide = rotated90 ? 'sideLeft' : 'top';
-  const rightSide: LongTableAdjustSide = rotated90 ? 'top' : 'sideRight';
-  const bottomSide: LongTableAdjustSide = rotated90 ? 'sideRight' : 'bottom';
-  const leftSide: LongTableAdjustSide = rotated90 ? 'bottom' : 'sideLeft';
+  let sides = splitLongTableSeats(seats);
+  let topSide: LongTableAdjustSide = 'top';
+  let rightSide: LongTableAdjustSide = 'sideRight';
+  let bottomSide: LongTableAdjustSide = 'bottom';
+  let leftSide: LongTableAdjustSide = 'sideLeft';
+  const steps = chartRotation / 90;
+  for (let i = 0; i < steps; i++) {
+    sides = rotateLongSidesCw(sides);
+    const nextTop: LongTableAdjustSide = leftSide;
+    const nextRight: LongTableAdjustSide = topSide;
+    const nextBottom: LongTableAdjustSide = rightSide;
+    const nextLeft: LongTableAdjustSide = bottomSide;
+    topSide = nextTop;
+    rightSide = nextRight;
+    bottomSide = nextBottom;
+    leftSide = nextLeft;
+  }
+  const { top, bottom, left, right } = sides;
   const horizontalCount = Math.max(top.length, bottom.length, 1);
   const verticalCount = Math.max(left.length, right.length, 1);
   const hasSideColumns = left.length > 0 || right.length > 0;

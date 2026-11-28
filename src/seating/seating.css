@@ -1935,8 +1935,9 @@
   letter-spacing: 0.1em;
 }
 
-/* 平面圖轉 90°：舞台在右側 */
-.seating-chart--rotated-90 {
+/* 平面圖旋轉：90°／270° 橫向；180° 舞台在下 */
+.seating-chart--rot-90,
+.seating-chart--rot-270 {
   display: flex;
   flex-direction: row;
   align-items: stretch;
@@ -1945,21 +1946,36 @@
   max-width: none;
 }
 
-.seating-chart--rotated-90 > .seating-zone,
-.seating-chart--rotated-90 > .banquet-floor-plan {
+.seating-chart--rot-90 > .seating-zone,
+.seating-chart--rot-90 > .banquet-floor-plan,
+.seating-chart--rot-270 > .seating-zone,
+.seating-chart--rot-270 > .banquet-floor-plan {
   flex: 0 0 auto;
 }
 
-.seating-chart--rotated-90 .stage-zone--side {
+.stage-zone--side {
   display: flex;
   flex-direction: row;
   align-items: stretch;
   gap: 0.75rem;
   margin-bottom: 0;
+}
+
+.stage-zone--right {
   background: linear-gradient(90deg, #f4f7fb 0%, #e8eef5 100%);
 }
 
-.seating-chart--rotated-90 .stage-zone--side .zone-label {
+.stage-zone--left {
+  background: linear-gradient(270deg, #f4f7fb 0%, #e8eef5 100%);
+}
+
+.stage-zone--bottom {
+  margin-bottom: 0;
+  margin-top: 1.5rem;
+  background: linear-gradient(0deg, #e8eef5 0%, #f4f7fb 100%);
+}
+
+.stage-zone--side .zone-label {
   writing-mode: vertical-rl;
   text-orientation: mixed;
   margin: 0;
@@ -1976,6 +1992,11 @@
   justify-content: center;
   min-width: 2.5rem;
   letter-spacing: 0.15em;
+}
+
+.stage-backdrop--bottom {
+  margin-bottom: 0;
+  margin-top: 1rem;
 }
 
 .stage-rows--horizontal {
@@ -1998,7 +2019,7 @@
   flex-wrap: nowrap !important;
 }
 
-.banquet-floor-plan--rotated-90 {
+.banquet-floor-plan--sideways {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
