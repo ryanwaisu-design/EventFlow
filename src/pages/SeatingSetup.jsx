@@ -352,10 +352,19 @@ export default function SeatingSetup({ event, plan, guests, onEnterDashboard }) 
   };
 
   const enterDashboard = () => {
-    const current = getPlan();
+    // 進入排位前再同步一次，避免剛標記出席但尚未按「同步」的嘉賓漏掉
+    const synced = syncSeatingParticipants(event.id);
+    replacePlan(synced);
+    const current = getPlan() || synced;
     if (!current) return;
 
-    const analysis = analyzeEnterDashboard(current, seatingGuests, current.savedSnapshot);
+    const attendanceByGuestId = Object.fromEntries(
+      (attendance || [])
+        .filter((a) => a.eventId === event.id)
+        .map((a) => [a.guestId, a]),
+    );
+    const latestGuests = toSeatingGuests(guests, current.participantGuestIds, attendanceByGuestId);
+    const analysis = analyzeEnterDashboard(current, latestGuests, current.savedSnapshot);
 
     const go = () => {
       startTransition(() => {

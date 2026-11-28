@@ -15,7 +15,6 @@ export default function Seating() {
     attendance,
     selectedEventId,
     setSelectedEventId,
-    getSeatingPlan,
     syncSeatingParticipants,
     upsertSeatingPlan,
     navigate,
@@ -32,16 +31,21 @@ export default function Seating() {
   }, [selectedEventId, events]);
   const event = events.find((e) => e.id === eventId);
 
-  const persistedPlan = useMemo(() => getSeatingPlan(eventId), [getSeatingPlan, eventId]);
+  // 出席名單指紋：邀請頁標記出席後再進排位，必須重新同步
+  const attendingSig = useMemo(() => {
+    return (attendance || [])
+      .filter((a) => a.eventId === eventId && ['attending', 'checked_in'].includes(a.status))
+      .map((a) => a.guestId)
+      .sort()
+      .join(',');
+  }, [attendance, eventId]);
 
   useEffect(() => {
     if (!eventId || !event) return;
-    let plan = persistedPlan || syncSeatingParticipants(eventId);
-    plan = normalizePlan(plan, event) || createEmptyPlan(eventId, event);
-    if (!plan.participantGuestIds?.length) {
-      const synced = syncSeatingParticipants(eventId);
-      plan = normalizePlan(synced, event) || plan;
-    }
+    // 每次進入／出席名單變更時，都把確認出席嘉賓同步進當前子活動
+    // （舊邏輯只在「尚無 participant」時同步，導致新出席者進不了排位）
+    const synced = syncSeatingParticipants(eventId);
+    const plan = normalizePlan(synced, event) || createEmptyPlan(eventId, event);
     const attendanceByGuestId = Object.fromEntries(
       (attendance || [])
         .filter((a) => a.eventId === eventId)
@@ -50,7 +54,7 @@ export default function Seating() {
     const seatingGuests = toSeatingGuests(guests, plan.participantGuestIds, attendanceByGuestId);
     hydrate(plan, seatingGuests);
     setView(plan.step === 'dashboard' ? 'dashboard' : 'setup');
-  }, [eventId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [eventId, attendingSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!workspacePlan || workspacePlan.eventId !== eventId) return;
