@@ -5,7 +5,7 @@ import { defaultVipLounge, normalizeVipLounge, syncSubEventVipLounge } from '../
 
 const SUB_FIELDS = [
   'name', 'date', 'time', 'location',
-  'venueType', 'venueConfig', 'seats', 'assignments', 'showTooltip', 'customTableNumbers',
+  'venueType', 'venueConfig', 'seats', 'assignments', 'showTooltip', 'chartRotated180', 'customTableNumbers',
   'vipLounge',
   'participantGuestIds', 'participations', 'step',
 ];
@@ -33,6 +33,7 @@ export function createSubEvent(partial = {}) {
     seats,
     assignments: generateAssignments(seats),
     showTooltip: true,
+    chartRotated180: false,
     customTableNumbers: {},
     participantGuestIds: [],
     participations: {},
@@ -68,6 +69,7 @@ export function normalizeSubEvent(sub) {
     customTableNumbers: sub.customTableNumbers ?? {},
     participantGuestIds: sub.participantGuestIds ?? [],
     showTooltip: sub.showTooltip ?? true,
+    chartRotated180: Boolean(sub.chartRotated180),
     step: sub.step ?? 'setup',
     vipLounge: normalizeVipLounge(sub.vipLounge),
   });
@@ -112,6 +114,7 @@ export function migratePlanToSubEvents(plan, eventMeta = {}) {
     seats: plan.seats ?? [],
     assignments: plan.assignments ?? {},
     showTooltip: plan.showTooltip ?? true,
+    chartRotated180: Boolean(plan.chartRotated180),
     customTableNumbers: plan.customTableNumbers,
     participantGuestIds: plan.participantGuestIds ?? [],
     participations: plan.participations ?? {},

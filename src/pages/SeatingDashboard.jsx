@@ -87,6 +87,7 @@ export default function SeatingDashboard({ event, onBackToSetup }) {
     setCustomTableNumber,
     resetAssignments,
     setShowTooltip,
+    setChartRotated180,
     saveSnapshot,
     setStep,
     setCurrentSubEvent,
@@ -608,6 +609,14 @@ export default function SeatingDashboard({ event, onBackToSetup }) {
           <label className="toggle-label">
             <input type="checkbox" checked={plan.showTooltip} onChange={(e) => setShowTooltip(e.target.checked)} />
             <Info size={14} /> 資訊卡
+          </label>
+          <label className="toggle-label" title="平面圖轉 180°，舞台／簽約台改在最下方">
+            <input
+              type="checkbox"
+              checked={Boolean(plan.chartRotated180)}
+              onChange={(e) => setChartRotated180(e.target.checked)}
+            />
+            <RotateCcw size={14} /> 轉 180°
           </label>
           <button type="button" className="btn btn-secondary btn-sm btn-icon-only" disabled={!canUndo()} onClick={applyUndo} title="復原">
             <Undo2 size={16} />
