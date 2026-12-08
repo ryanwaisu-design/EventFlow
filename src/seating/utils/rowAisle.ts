@@ -1,4 +1,4 @@
-import type { BanquetVenueConfig, Seat, StageSettings, StageVenueConfig, VenueConfig } from '../types';
+import type { BanquetVenueConfig, Seat, StageSettings, VenueConfig } from '../types';
 import { sortSeatsPhysical } from './rankOrder';
 
 /** 平面圖上每 1 單位走道寬度（px）；匯出時每單位 = 1 欄空格 */
@@ -19,6 +19,55 @@ function clampSegmentCount(value: unknown): number {
 
 function clampSeatsPerSegment(value: unknown): number {
   return Math.max(0, Math.min(ROW_SEATS_PER_SEGMENT_MAX, Math.floor(Number(value)) || 0));
+}
+
+/** 該排禮賓序是否已左右交換（雙中位：8,6,4,2,1,3,5,7 ↔ 7,5,3,1,2,4,6,8） */
+export function getRowProtocolFlip(
+  config: VenueConfig,
+  row: number,
+  zone: 'floor' | 'stage',
+): boolean {
+  if (zone === 'stage') {
+    if (
+      config.type === 'stage' ||
+      config.type === 'signing' ||
+      ((config.type === 'banquet' || config.type === 'theater') && config.hasStage)
+    ) {
+      return !!config.stageRowOverrides?.[row]?.protocolFlip;
+    }
+    return false;
+  }
+  if (config.type === 'theater' || config.type === 'signing') {
+    return !!config.rowOverrides?.[row]?.protocolFlip;
+  }
+  return false;
+}
+
+export function setRowProtocolFlipOnConfig(
+  config: VenueConfig,
+  row: number,
+  zone: 'floor' | 'stage',
+  flip: boolean,
+): void {
+  if (zone === 'stage') {
+    if (
+      config.type === 'stage' ||
+      config.type === 'signing' ||
+      ((config.type === 'banquet' || config.type === 'theater') && config.hasStage)
+    ) {
+      config.stageRowOverrides = {
+        ...config.stageRowOverrides,
+        [row]: { ...config.stageRowOverrides?.[row], protocolFlip: flip },
+      };
+    }
+    return;
+  }
+  if (config.type === 'theater' || config.type === 'signing') {
+    config.rowOverrides = {
+      ...config.rowOverrides,
+      [row]: { ...config.rowOverrides?.[row], protocolFlip: flip },
+    };
+  }
 }
 
 /** 宴會枱間走道（向下相容 tableAisleGap） */

@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { Crown, Minus, Plus } from 'lucide-react';
+import { ArrowLeftRight, Crown, Minus, Plus } from 'lucide-react';
 import SeatCell from './SeatCell';
 import BanquetTableView from './BanquetTableView';
 import type { Seat, SeatingPlan } from '../../types';
@@ -22,6 +22,7 @@ import {
   buildStageRowSegments,
   getRowAisleBreakAfterIndex,
   getRowAisleGap,
+  getRowProtocolFlip,
   getRowSeatsPerSegment,
   rowAisleWidthPx,
 } from '../../utils/rowAisle';
@@ -76,6 +77,7 @@ export default memo(function SeatingChart({
     adjustTableSeats,
     adjustRowAisleGap,
     adjustRowSeatsPerSegment,
+    toggleRowProtocolFlip,
   } = useSeatingWorkspaceStore();
   const grouped = useMemo(() => groupSeats(view.seats), [view.seats]);
   const guestMap = useMemo(() => buildGuestMap(view.guests), [view.guests]);
@@ -129,6 +131,33 @@ export default memo(function SeatingChart({
         title="走道"
         aria-label="走道"
       />
+    );
+  };
+
+  const renderProtocolFlipControl = (
+    row: number,
+    zone: 'floor' | 'stage',
+    seatCount: number,
+  ) => {
+    // 雙中位（偶數座位）才提供左右交換
+    if (seatCount < 2 || seatCount % 2 !== 0) return null;
+    const flipped = getRowProtocolFlip(venueConfig, row, zone);
+    return (
+      <div className="row-adjust-group">
+        <span className="row-adjust-label">雙中位</span>
+        <div className="adjust-btns">
+          <button
+            type="button"
+            className={flipped ? 'is-active' : undefined}
+            onClick={() => toggleRowProtocolFlip(row, zone)}
+            title="左右交換雙中位順序（再按還原）"
+            aria-pressed={flipped}
+            aria-label="左右交換雙中位順序"
+          >
+            <ArrowLeftRight size={12} />
+          </button>
+        </div>
+      </div>
     );
   };
 
@@ -366,6 +395,7 @@ export default memo(function SeatingChart({
                     </button>
                   </div>
                 </div>
+                {renderProtocolFlipControl(row, 'stage', seats.length)}
                 {renderAisleControls(row, 'stage', { showSegments: true })}
               </div>
               {renderSegmentedSeatRow(row, 'stage', seats, 'stage-row')}
@@ -560,6 +590,7 @@ export default memo(function SeatingChart({
                       </button>
                     </div>
                   </div>
+                  {renderProtocolFlipControl(row, 'floor', seats.length)}
                   {renderAisleControls(row, 'floor', { showSegments: true })}
                 </div>
                 {renderSegmentedSeatRow(row, 'floor', seats, 'theater-row')}

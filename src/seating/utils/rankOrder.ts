@@ -1,4 +1,4 @@
-/** 觀眾席禮賓排序：1 在中間，偶數向右、奇數向左擴展 */
+/** 觀眾席禮賓排序：1 在中間，偶數向右、奇數向左擴展（偶數例：7,5,3,1,2,4,6,8） */
 export function getAudienceProtocolSequence(n: number): number[] {
   const seq: number[] = [];
   for (let i = 1; i <= n; i++) {
@@ -9,7 +9,7 @@ export function getAudienceProtocolSequence(n: number): number[] {
   return seq;
 }
 
-/** 台上 / 合影禮賓排序：1 在中間，偶數向左、奇數向右擴展 */
+/** 台上 / 合影禮賓排序：1 在中間，偶數向左、奇數向右擴展（偶數例：8,6,4,2,1,3,5,7） */
 export function getStageProtocolSequence(n: number): number[] {
   const seq: number[] = [];
   for (let i = 1; i <= n; i++) {
@@ -18,6 +18,19 @@ export function getStageProtocolSequence(n: number): number[] {
     else seq.push(i);
   }
   return seq;
+}
+
+/**
+ * 依預設方向與左右交換旗標取得禮賓序。
+ * flip 時觀眾席 ↔ 台上方向互換（雙中位：8,6,4,2,1,3,5,7 ↔ 7,5,3,1,2,4,6,8）。
+ */
+export function resolveProtocolSequence(
+  n: number,
+  base: 'audience' | 'stage',
+  flip = false,
+): number[] {
+  const useAudience = base === 'audience' ? !flip : flip;
+  return useAudience ? getAudienceProtocolSequence(n) : getStageProtocolSequence(n);
 }
 
 /** 圓桌座位標籤：T{桌號}-{座位號}，順時針由頂部 12 點鐘起編 */

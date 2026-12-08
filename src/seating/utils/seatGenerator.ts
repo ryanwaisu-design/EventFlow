@@ -11,12 +11,12 @@ import type {
 import { getSigningWitnessSeatsPerRow, normalizeBanquetConfig } from '../types';
 import { floorTableKey, MAIN_TABLE_KEY, parseFloorTableKey } from './tableNumber';
 import {
-  getAudienceProtocolSequence,
   getLongTableBottomSequence,
   getLongTableTopSequence,
-  getStageProtocolSequence,
+  resolveProtocolSequence,
   roundTableClockwiseOrder,
 } from './rankOrder';
+import { getRowProtocolFlip } from './rowAisle';
 
 function createAssignment(seatId: string): SeatAssignment {
   return { seatId, guestId: null, locked: false };
@@ -41,7 +41,11 @@ function buildStageSeatsFromSettings(
 
   for (let row = 0; row < rowCount; row++) {
     const seatsPerRow = overrides?.[row]?.seatsPerRow ?? defaultPerRow;
-    const protocol = getStageProtocolSequence(seatsPerRow);
+    const protocol = resolveProtocolSequence(
+      seatsPerRow,
+      'stage',
+      !!overrides?.[row]?.protocolFlip,
+    );
     protocol.forEach((displayNum, i) => {
       seats.push({
         id: `stage-r${row}-s${i}`,
@@ -282,7 +286,11 @@ function buildTheaterSeats(config: TheaterVenueConfig): Seat[] {
 
   for (let row = 0; row < config.rowCount; row++) {
     const seatsPerRow = config.rowOverrides?.[row]?.seatsPerRow ?? config.seatsPerRow;
-    const protocol = getAudienceProtocolSequence(seatsPerRow);
+    const protocol = resolveProtocolSequence(
+      seatsPerRow,
+      'audience',
+      getRowProtocolFlip(config, row, 'floor'),
+    );
     protocol.forEach((displayNum, i) => {
       seats.push({
         id: `floor-r${row}-s${i}`,
@@ -308,7 +316,11 @@ function buildSigningSeats(config: SigningVenueConfig): Seat[] {
   const signerOverride = config.stageRowOverrides?.[0]?.seatsPerRow;
   const signers = Math.max(1, signerOverride != null ? Math.floor(Number(signerOverride)) || 1 : signerCount);
 
-  const signerProtocol = getStageProtocolSequence(signers);
+  const signerProtocol = resolveProtocolSequence(
+    signers,
+    'stage',
+    getRowProtocolFlip(config, 0, 'stage'),
+  );
   signerProtocol.forEach((displayNum, i) => {
     seats.push({
       id: `stage-r0-s${i}`,
@@ -323,7 +335,11 @@ function buildSigningSeats(config: SigningVenueConfig): Seat[] {
   const perRow = getSigningWitnessSeatsPerRow(config);
   perRow.forEach((seatsPerRow, row) => {
     if (seatsPerRow <= 0) return;
-    const protocol = getAudienceProtocolSequence(seatsPerRow);
+    const protocol = resolveProtocolSequence(
+      seatsPerRow,
+      'audience',
+      getRowProtocolFlip(config, row, 'floor'),
+    );
     protocol.forEach((displayNum, i) => {
       seats.push({
         id: `floor-r${row}-s${i}`,

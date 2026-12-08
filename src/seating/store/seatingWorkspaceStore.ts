@@ -33,11 +33,13 @@ import { defaultVenueConfig, getSigningWitnessSeatsPerRow } from '../types';
 import {
   getAisleBreakAfterIndexBetweenSeats,
   getRowAisleGap,
+  getRowProtocolFlip,
   getRowSeatsPerSegment,
   isSeatEligibleForAisleBreak,
   ROW_AISLE_GAP_MAX,
   ROW_SEATS_PER_SEGMENT_MAX,
   setRowAisleGapOnConfig,
+  setRowProtocolFlipOnConfig,
   setRowSeatsPerSegmentOnConfig,
   toggleRowAisleBreakOnConfig,
 } from '../utils/rowAisle';
@@ -211,6 +213,8 @@ interface SeatingWorkspaceStore {
   toggleRowAisleBreak: (seatIdA: string, seatIdB: string) => 'added' | 'removed' | 'invalid';
   adjustTableSeats: (tableKey: string, delta: number, side?: LongTableAdjustSide) => void;
   adjustStageSeats: (row: number, delta: number) => void;
+  /** 雙中位禮賓序左右交換（偶數座位：8,6,4,2,1,3,5,7 ↔ 7,5,3,1,2,4,6,8） */
+  toggleRowProtocolFlip: (row: number, zone: 'floor' | 'stage') => void;
 
   setCurrentSubEvent: (subEventId: string) => void;
   addSubEvent: (partial?: { name?: string; date?: string; time?: string; location?: string }) => void;
@@ -520,7 +524,10 @@ export const useSeatingWorkspaceStore = create<SeatingWorkspaceStore>((set, get)
 
     if (config.type === 'theater') {
       const current = config.rowOverrides?.[row]?.seatsPerRow ?? config.seatsPerRow;
-      config.rowOverrides = { ...config.rowOverrides, [row]: { seatsPerRow: Math.max(1, current + delta) } };
+      config.rowOverrides = {
+        ...config.rowOverrides,
+        [row]: { ...config.rowOverrides?.[row], seatsPerRow: Math.max(1, current + delta) },
+      };
     } else if (config.type === 'banquet') {
       const current = config.rowOverrides?.[row]?.tablesPerRow ?? config.tablesPerRow[row] ?? 4;
       const next = Math.max(0, current + delta);
@@ -545,7 +552,7 @@ export const useSeatingWorkspaceStore = create<SeatingWorkspaceStore>((set, get)
       const current = config.rowOverrides?.[row]?.seatsPerRow ?? config.seatsPerRow;
       config.rowOverrides = {
         ...config.rowOverrides,
-        [row]: { seatsPerRow: Math.max(1, current + delta) },
+        [row]: { ...config.rowOverrides?.[row], seatsPerRow: Math.max(1, current + delta) },
       };
     } else if (config.type === 'signing') {
       const signing = config as SigningVenueConfig;
@@ -688,7 +695,7 @@ export const useSeatingWorkspaceStore = create<SeatingWorkspaceStore>((set, get)
       const current = config.stageRowOverrides?.[row]?.seatsPerRow ?? config.stageSeatsPerRow;
       config.stageRowOverrides = {
         ...config.stageRowOverrides,
-        [row]: { seatsPerRow: Math.max(1, current + delta) },
+        [row]: { ...config.stageRowOverrides?.[row], seatsPerRow: Math.max(1, current + delta) },
       };
     } else if (
       (config.type === 'banquet' || config.type === 'theater') &&
@@ -697,12 +704,21 @@ export const useSeatingWorkspaceStore = create<SeatingWorkspaceStore>((set, get)
       const current = config.stageRowOverrides?.[row]?.seatsPerRow ?? config.stageSeatsPerRow;
       config.stageRowOverrides = {
         ...config.stageRowOverrides,
-        [row]: { seatsPerRow: Math.max(1, current + delta) },
+        [row]: { ...config.stageRowOverrides?.[row], seatsPerRow: Math.max(1, current + delta) },
       };
     } else {
       return;
     }
 
+    get().updateVenueConfig(config);
+  },
+
+  toggleRowProtocolFlip: (row, zone) => {
+    const plan = get().plan;
+    if (!plan) return;
+    const config = prepareConfig({ ...plan.venueConfig });
+    const next = !getRowProtocolFlip(config, row, zone);
+    setRowProtocolFlipOnConfig(config, row, zone, next);
     get().updateVenueConfig(config);
   },
 

@@ -24,6 +24,8 @@ export interface StageSettings {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
+      /** 雙中位／禮賓序左右交換 */
+      protocolFlip?: boolean;
     }
   >;
 }
@@ -105,6 +107,8 @@ export interface TheaterVenueConfig extends StageSettings {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
+      /** 雙中位／禮賓序左右交換 */
+      protocolFlip?: boolean;
     }
   >;
 }
@@ -129,6 +133,8 @@ export interface StageVenueConfig {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
+      /** 雙中位／禮賓序左右交換 */
+      protocolFlip?: boolean;
     }
   >;
 }
@@ -158,6 +164,8 @@ export interface SigningVenueConfig {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
+      /** 雙中位／禮賓序左右交換 */
+      protocolFlip?: boolean;
     }
   >;
   stageRowOverrides?: Record<
@@ -168,6 +176,8 @@ export interface SigningVenueConfig {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
+      /** 雙中位／禮賓序左右交換 */
+      protocolFlip?: boolean;
     }
   >;
 }
