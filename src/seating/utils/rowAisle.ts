@@ -21,10 +21,30 @@ function clampSeatsPerSegment(value: unknown): number {
   return Math.max(0, Math.min(ROW_SEATS_PER_SEGMENT_MAX, Math.floor(Number(value)) || 0));
 }
 
-/** 該排禮賓序是否已左右交換（雙中位：8,6,4,2,1,3,5,7 ↔ 7,5,3,1,2,4,6,8） */
-export function getRowProtocolFlip(
+function anyRowProtocolFlip(
+  overrides: Record<number, { protocolFlip?: boolean }> | undefined,
+): boolean {
+  return Object.values(overrides || {}).some((o) => !!o?.protocolFlip);
+}
+
+function syncRowProtocolFlip(
+  overrides: Record<number, { protocolFlip?: boolean }> | undefined,
+  flip: boolean,
+): Record<number, { protocolFlip?: boolean }> {
+  const next: Record<number, { protocolFlip?: boolean }> = { ...overrides };
+  for (const key of Object.keys(next)) {
+    const row = Number(key);
+    next[row] = { ...next[row], protocolFlip: flip };
+  }
+  return next;
+}
+
+/**
+ * 該區（台下／台上）禮賓序是否已左右交換。
+ * 雙中位：8,6,4,2,1,3,5,7 ↔ 7,5,3,1,2,4,6,8；同區所有排統一。
+ */
+export function getZoneProtocolFlip(
   config: VenueConfig,
-  row: number,
   zone: 'floor' | 'stage',
 ): boolean {
   if (zone === 'stage') {
@@ -33,19 +53,29 @@ export function getRowProtocolFlip(
       config.type === 'signing' ||
       ((config.type === 'banquet' || config.type === 'theater') && config.hasStage)
     ) {
-      return !!config.stageRowOverrides?.[row]?.protocolFlip;
+      if (config.stageProtocolFlip !== undefined) return !!config.stageProtocolFlip;
+      return anyRowProtocolFlip(config.stageRowOverrides);
     }
     return false;
   }
   if (config.type === 'theater' || config.type === 'signing') {
-    return !!config.rowOverrides?.[row]?.protocolFlip;
+    if (config.floorProtocolFlip !== undefined) return !!config.floorProtocolFlip;
+    return anyRowProtocolFlip(config.rowOverrides);
   }
   return false;
 }
 
-export function setRowProtocolFlipOnConfig(
+/** @deprecated 請用 getZoneProtocolFlip；同區所有排共用同一狀態 */
+export function getRowProtocolFlip(
   config: VenueConfig,
-  row: number,
+  _row: number,
+  zone: 'floor' | 'stage',
+): boolean {
+  return getZoneProtocolFlip(config, zone);
+}
+
+export function setZoneProtocolFlipOnConfig(
+  config: VenueConfig,
   zone: 'floor' | 'stage',
   flip: boolean,
 ): void {
@@ -55,19 +85,25 @@ export function setRowProtocolFlipOnConfig(
       config.type === 'signing' ||
       ((config.type === 'banquet' || config.type === 'theater') && config.hasStage)
     ) {
-      config.stageRowOverrides = {
-        ...config.stageRowOverrides,
-        [row]: { ...config.stageRowOverrides?.[row], protocolFlip: flip },
-      };
+      config.stageProtocolFlip = flip;
+      config.stageRowOverrides = syncRowProtocolFlip(config.stageRowOverrides, flip);
     }
     return;
   }
   if (config.type === 'theater' || config.type === 'signing') {
-    config.rowOverrides = {
-      ...config.rowOverrides,
-      [row]: { ...config.rowOverrides?.[row], protocolFlip: flip },
-    };
+    config.floorProtocolFlip = flip;
+    config.rowOverrides = syncRowProtocolFlip(config.rowOverrides, flip);
   }
+}
+
+/** @deprecated 請用 setZoneProtocolFlipOnConfig */
+export function setRowProtocolFlipOnConfig(
+  config: VenueConfig,
+  _row: number,
+  zone: 'floor' | 'stage',
+  flip: boolean,
+): void {
+  setZoneProtocolFlipOnConfig(config, zone, flip);
 }
 
 /** 宴會枱間走道（向下相容 tableAisleGap） */

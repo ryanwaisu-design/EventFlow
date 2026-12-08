@@ -33,13 +33,13 @@ import { defaultVenueConfig, getSigningWitnessSeatsPerRow } from '../types';
 import {
   getAisleBreakAfterIndexBetweenSeats,
   getRowAisleGap,
-  getRowProtocolFlip,
+  getZoneProtocolFlip,
   getRowSeatsPerSegment,
   isSeatEligibleForAisleBreak,
   ROW_AISLE_GAP_MAX,
   ROW_SEATS_PER_SEGMENT_MAX,
   setRowAisleGapOnConfig,
-  setRowProtocolFlipOnConfig,
+  setZoneProtocolFlipOnConfig,
   setRowSeatsPerSegmentOnConfig,
   toggleRowAisleBreakOnConfig,
 } from '../utils/rowAisle';
@@ -213,8 +213,8 @@ interface SeatingWorkspaceStore {
   toggleRowAisleBreak: (seatIdA: string, seatIdB: string) => 'added' | 'removed' | 'invalid';
   adjustTableSeats: (tableKey: string, delta: number, side?: LongTableAdjustSide) => void;
   adjustStageSeats: (row: number, delta: number) => void;
-  /** 雙中位禮賓序左右交換（偶數座位：8,6,4,2,1,3,5,7 ↔ 7,5,3,1,2,4,6,8） */
-  toggleRowProtocolFlip: (row: number, zone: 'floor' | 'stage') => void;
+  /** 雙中位禮賓序左右交換（該區所有排統一：8,6,4,2,1,3,5,7 ↔ 7,5,3,1,2,4,6,8） */
+  toggleZoneProtocolFlip: (zone: 'floor' | 'stage') => void;
 
   setCurrentSubEvent: (subEventId: string) => void;
   addSubEvent: (partial?: { name?: string; date?: string; time?: string; location?: string }) => void;
@@ -713,12 +713,12 @@ export const useSeatingWorkspaceStore = create<SeatingWorkspaceStore>((set, get)
     get().updateVenueConfig(config);
   },
 
-  toggleRowProtocolFlip: (row, zone) => {
+  toggleZoneProtocolFlip: (zone) => {
     const plan = get().plan;
     if (!plan) return;
     const config = prepareConfig({ ...plan.venueConfig });
-    const next = !getRowProtocolFlip(config, row, zone);
-    setRowProtocolFlipOnConfig(config, row, zone, next);
+    const next = !getZoneProtocolFlip(config, zone);
+    setZoneProtocolFlipOnConfig(config, zone, next);
     get().updateVenueConfig(config);
   },
 

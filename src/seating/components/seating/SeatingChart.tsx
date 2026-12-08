@@ -22,7 +22,7 @@ import {
   buildStageRowSegments,
   getRowAisleBreakAfterIndex,
   getRowAisleGap,
-  getRowProtocolFlip,
+  getZoneProtocolFlip,
   getRowSeatsPerSegment,
   rowAisleWidthPx,
 } from '../../utils/rowAisle';
@@ -77,7 +77,7 @@ export default memo(function SeatingChart({
     adjustTableSeats,
     adjustRowAisleGap,
     adjustRowSeatsPerSegment,
-    toggleRowProtocolFlip,
+    toggleZoneProtocolFlip,
   } = useSeatingWorkspaceStore();
   const grouped = useMemo(() => groupSeats(view.seats), [view.seats]);
   const guestMap = useMemo(() => buildGuestMap(view.guests), [view.guests]);
@@ -134,30 +134,30 @@ export default memo(function SeatingChart({
     );
   };
 
-  const renderProtocolFlipControl = (
-    row: number,
+  const renderZoneProtocolFlipControl = (
     zone: 'floor' | 'stage',
-    seatCount: number,
+    rows: [string, Seat[]][],
   ) => {
-    // 雙中位（偶數座位）才提供左右交換
-    if (seatCount < 2 || seatCount % 2 !== 0) return null;
-    const flipped = getRowProtocolFlip(venueConfig, row, zone);
+    // 該區有任何雙中位（偶數座位）排才顯示；一鍵統一調整整區
+    const hasEvenRow = rows.some(([, seats]) => seats.length >= 2 && seats.length % 2 === 0);
+    if (!hasEvenRow) return null;
+    const flipped = getZoneProtocolFlip(venueConfig, zone);
     return (
-      <div className="row-adjust-group">
+      <span className="row-adjust-group zone-protocol-flip no-print">
         <span className="row-adjust-label">雙中位</span>
-        <div className="adjust-btns">
+        <span className="adjust-btns">
           <button
             type="button"
             className={flipped ? 'is-active' : undefined}
-            onClick={() => toggleRowProtocolFlip(row, zone)}
-            title="左右交換雙中位順序（再按還原）"
+            onClick={() => toggleZoneProtocolFlip(zone)}
+            title="左右交換此區所有雙中位順序（再按還原）"
             aria-pressed={flipped}
-            aria-label="左右交換雙中位順序"
+            aria-label="左右交換此區雙中位順序"
           >
             <ArrowLeftRight size={12} />
           </button>
-        </div>
-      </div>
+        </span>
+      </span>
     );
   };
 
@@ -372,6 +372,7 @@ export default memo(function SeatingChart({
       {(stagePos === 'top' || stagePos === 'left') && stageBackdrop}
       <h3 className="zone-label">
         {stageZoneTitle} {seatingMode === 'stage' && <em className="mode-badge">編輯中</em>}
+        {renderZoneProtocolFlipControl('stage', stageRows)}
       </h3>
       <div className={`stage-rows${sideways ? ' stage-rows--horizontal' : ''}`}>
         {stageRows.map(([rowKey, seats]) => {
@@ -395,7 +396,6 @@ export default memo(function SeatingChart({
                     </button>
                   </div>
                 </div>
-                {renderProtocolFlipControl(row, 'stage', seats.length)}
                 {renderAisleControls(row, 'stage', { showSegments: true })}
               </div>
               {renderSegmentedSeatRow(row, 'stage', seats, 'stage-row')}
@@ -571,6 +571,7 @@ export default memo(function SeatingChart({
       <div className={`seating-zone${sideways ? ' seating-zone--row-cols' : ''}`}>
         <h3 className="zone-label">
           {audienceZoneTitle} {seatingMode === 'audience' && <em className="mode-badge">編輯中</em>}
+          {renderZoneProtocolFlipControl('floor', floorSeatRows)}
         </h3>
         <div className={sideways ? 'floor-rows-horizontal' : undefined}>
           {floorSeatRows.map(([rowKey, seats]) => {
@@ -590,7 +591,6 @@ export default memo(function SeatingChart({
                       </button>
                     </div>
                   </div>
-                  {renderProtocolFlipControl(row, 'floor', seats.length)}
                   {renderAisleControls(row, 'floor', { showSegments: true })}
                 </div>
                 {renderSegmentedSeatRow(row, 'floor', seats, 'theater-row')}

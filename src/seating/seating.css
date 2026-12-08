@@ -850,12 +850,25 @@
 }
 
 .zone-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-muted);
   margin-bottom: 0.75rem;
   padding-bottom: 0.35rem;
   border-bottom: 1px dashed var(--border);
+}
+
+.zone-label .zone-protocol-flip {
+  font-weight: 500;
+}
+
+.stage-zone--side .zone-label .zone-protocol-flip {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
 }
 
 .seat-row {

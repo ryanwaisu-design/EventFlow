@@ -16,6 +16,8 @@ export interface StageSettings {
   stageRowSeatsPerSegment?: number;
   /** @deprecated 請用 rowSeatsPerSegment */
   rowSegmentCount?: number;
+  /** 台上雙中位禮賓序左右交換（該區所有排統一） */
+  stageProtocolFlip?: boolean;
   stageRowOverrides?: Record<
     number,
     {
@@ -24,7 +26,7 @@ export interface StageSettings {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
-      /** 雙中位／禮賓序左右交換 */
+      /** @deprecated 請用 stageProtocolFlip */
       protocolFlip?: boolean;
     }
   >;
@@ -99,6 +101,8 @@ export interface TheaterVenueConfig extends StageSettings {
   type: 'theater';
   rowCount: number;
   seatsPerRow: number;
+  /** 台下雙中位禮賓序左右交換（該區所有排統一） */
+  floorProtocolFlip?: boolean;
   rowOverrides?: Record<
     number,
     {
@@ -107,7 +111,7 @@ export interface TheaterVenueConfig extends StageSettings {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
-      /** 雙中位／禮賓序左右交換 */
+      /** @deprecated 請用 floorProtocolFlip */
       protocolFlip?: boolean;
     }
   >;
@@ -125,6 +129,8 @@ export interface StageVenueConfig {
   /** @deprecated 請用 rowSeatsPerSegment */
   rowSegmentCount?: number;
   rowAisleBreakAfterIndex?: number[];
+  /** 台上雙中位禮賓序左右交換（該區所有排統一） */
+  stageProtocolFlip?: boolean;
   stageRowOverrides?: Record<
     number,
     {
@@ -133,7 +139,7 @@ export interface StageVenueConfig {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
-      /** 雙中位／禮賓序左右交換 */
+      /** @deprecated 請用 stageProtocolFlip */
       protocolFlip?: boolean;
     }
   >;
@@ -156,6 +162,10 @@ export interface SigningVenueConfig {
   stageRowSeatsPerSegment?: number;
   /** @deprecated */
   rowSegmentCount?: number;
+  /** 見證席雙中位禮賓序左右交換（該區所有排統一） */
+  floorProtocolFlip?: boolean;
+  /** 簽約席雙中位禮賓序左右交換 */
+  stageProtocolFlip?: boolean;
   rowOverrides?: Record<
     number,
     {
@@ -164,7 +174,7 @@ export interface SigningVenueConfig {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
-      /** 雙中位／禮賓序左右交換 */
+      /** @deprecated 請用 floorProtocolFlip */
       protocolFlip?: boolean;
     }
   >;
@@ -176,7 +186,7 @@ export interface SigningVenueConfig {
       rowSeatsPerSegment?: number;
       rowSegmentCount?: number;
       rowAisleBreakAfterIndex?: number[];
-      /** 雙中位／禮賓序左右交換 */
+      /** @deprecated 請用 stageProtocolFlip */
       protocolFlip?: boolean;
     }
   >;
@@ -568,6 +578,7 @@ export function migrateVenueConfig(config: unknown, venueType?: string): VenueCo
       hasStage: Boolean(c.hasStage ?? false),
       stageRowCount: Number(c.stageRowCount ?? 1),
       stageSeatsPerRow: Number(c.stageSeatsPerRow ?? 8),
+      ...(typeof c.stageProtocolFlip === 'boolean' ? { stageProtocolFlip: c.stageProtocolFlip } : {}),
       stageRowOverrides: c.stageRowOverrides as BanquetVenueConfig['stageRowOverrides'],
       rowOverrides: c.rowOverrides as BanquetVenueConfig['rowOverrides'],
     });
@@ -580,10 +591,12 @@ export function migrateVenueConfig(config: unknown, venueType?: string): VenueCo
       seatsPerRow: Number(c.seatsPerRow ?? 12),
       rowAisleGap: Number(c.rowAisleGap ?? 1),
       rowSeatsPerSegment: Number(c.rowSeatsPerSegment ?? 0),
+      ...(typeof c.floorProtocolFlip === 'boolean' ? { floorProtocolFlip: c.floorProtocolFlip } : {}),
       rowOverrides: c.rowOverrides as TheaterVenueConfig['rowOverrides'],
       hasStage: Boolean(c.hasStage ?? false),
       stageRowCount: Number(c.stageRowCount ?? 1),
       stageSeatsPerRow: Number(c.stageSeatsPerRow ?? 8),
+      ...(typeof c.stageProtocolFlip === 'boolean' ? { stageProtocolFlip: c.stageProtocolFlip } : {}),
       stageRowOverrides: c.stageRowOverrides as TheaterVenueConfig['stageRowOverrides'],
     };
   }
@@ -598,6 +611,8 @@ export function migrateVenueConfig(config: unknown, venueType?: string): VenueCo
       stageRowAisleGap: Number(c.stageRowAisleGap ?? 1),
       rowSeatsPerSegment: Number(c.rowSeatsPerSegment ?? 0),
       stageRowSeatsPerSegment: Number(c.stageRowSeatsPerSegment ?? 0),
+      ...(typeof c.floorProtocolFlip === 'boolean' ? { floorProtocolFlip: c.floorProtocolFlip } : {}),
+      ...(typeof c.stageProtocolFlip === 'boolean' ? { stageProtocolFlip: c.stageProtocolFlip } : {}),
       rowOverrides: c.rowOverrides as SigningVenueConfig['rowOverrides'],
       stageRowOverrides: c.stageRowOverrides as SigningVenueConfig['stageRowOverrides'],
     });
@@ -609,6 +624,7 @@ export function migrateVenueConfig(config: unknown, venueType?: string): VenueCo
     stageSeatsPerRow: Number(c.stageSeatsPerRow ?? c.stageSeats ?? 8),
     rowAisleGap: Number(c.rowAisleGap ?? 1),
     rowSeatsPerSegment: Number(c.rowSeatsPerSegment ?? 0),
+    ...(typeof c.stageProtocolFlip === 'boolean' ? { stageProtocolFlip: c.stageProtocolFlip } : {}),
     stageRowOverrides: c.stageRowOverrides as StageVenueConfig['stageRowOverrides'],
   };
 }
